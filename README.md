@@ -8,6 +8,10 @@ Ansichten der geprüften Anwendung: [Version 0.3 Desktop mit Darkmodus und Verbr
 
 Datenqualität und frei wählbare Verbrauchsvergleiche unter „Auswertungen“, dokumentierte Kennzahlen, echte versionierte PDF-/Excel-Berichte mit eingefrorenem Datenstand sowie dauerhafte Ableseerinnerungen über das lokale Mailpit. [Bedienung, Berechnungsregeln und Update](docs/VERSION-0.8.md) · [Prüfbericht](docs/PRUEFBERICHT.md).
 
+## Geplanter nächster Meilenstein: Version 0.9
+
+[Geführte Erstaufnahme und erster Kundenpilot](docs/MEILENSTEIN-0.9-ERSTAUFNAHME-UND-PILOT.md): Ablauf nach einem verständlichen Interviewprinzip, fortsetzbare Aufnahme, offene Aufgaben, individuelle Zugänge und Pilotabnahme. Dies ist der Umsetzungsplan; die Anwendung bleibt auf Version 0.8.0.
+
 ## Lokal starten
 
 Voraussetzung: Docker mit Compose v2, beispielsweise Docker Desktop unter Windows/macOS oder Docker Engine mit Compose unter Linux. Docker Desktop muss laufen. Für den ersten Build ist Internetzugriff auf die Paket- und Containerregistries erforderlich. Auf dem Rechner sind weder Node.js noch .NET noch PostgreSQL erforderlich.
