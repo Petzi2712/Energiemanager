@@ -32,6 +32,8 @@ public class AppUser
 
 public class Customer
 {
+    public string Access { get; set; } = "Bestandszugang";
+    public Guid? CreationKey { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Number { get; set; } = "";
     public string Name { get; set; } = "";
@@ -98,6 +100,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : DbCo
         ConfigureWorkspace(b);
         ConfigureReports(b);
         ConfigureV08(b);
+        ConfigureIntakes(b);
         b.Entity<AppUser>().HasIndex(x => x.NormalizedEmail).IsUnique();
         b.Entity<AppUser>().Property(x => x.Email).HasMaxLength(254);
         b.Entity<AppUser>().Property(x => x.NormalizedEmail).HasMaxLength(254);

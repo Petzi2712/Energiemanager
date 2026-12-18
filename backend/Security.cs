@@ -21,16 +21,16 @@ public static class Security
     {
         u.Id, u.Email, u.Name, u.Role, u.IsActive, u.MustChangePassword, u.CreatedAt, u.DarkMode,
         u.LastLoginAt, u.SessionVersion,
-        customers = u.Memberships.Where(m => m.Customer.IsActive).Select(m => new { m.Customer.Id, m.Customer.Name, m.Customer.AllowUserManagement })
+        customers = u.Memberships.Where(m => m.Customer.IsActive && (u.Role == Roles.Admin || m.Customer.Access != "Nur Aufnahme")).Select(m => new { m.Customer.Id, m.Customer.Name, m.Customer.AllowUserManagement })
     };
     public static object CustomerView(Customer c, bool internalData) => new
     {
-        c.Id, c.Number, c.Name, c.LegalForm, c.Address, c.Contact, c.Email, c.Phone, c.VatId,
+        c.Id, c.Access, c.Number, c.Name, c.LegalForm, c.Address, c.Contact, c.Email, c.Phone, c.VatId,
         c.BillingAddress, c.ContractStart, c.IsActive, c.AllowUserManagement, c.Version,
         c.CreatedAt, c.UpdatedAt, notes = internalData ? c.Notes : ""
     };
     public static IQueryable<Customer> AccessibleCustomers(AppDbContext db, HttpContext c) =>
-        db.Customers.Where(x => x.Memberships.Any(m => m.UserId == c.UserId()) && (x.IsActive || c.IsAdmin()));
+        db.Customers.Where(x => x.Memberships.Any(m => m.UserId == c.UserId()) && ((x.IsActive && x.Access != "Nur Aufnahme") || c.IsAdmin()));
 
     public static Task SignIn(HttpContext c, AppUser u) => c.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
         new ClaimsPrincipal(new ClaimsIdentity([
@@ -48,13 +48,13 @@ public static class Security
             Target = target, CustomerId = customerId, Details = details, Result = result, CorrelationId = c.TraceIdentifier });
     }
 
-    public static async Task SendReset(IConfiguration cfg, AppUser user, string token)
+    public static async Task SendReset(IConfiguration cfg, AppUser user, string token, bool invitation = false)
     {
         var root = cfg["App:BaseUrl"] ?? "http://localhost:8080";
-        var url = $"{root}/?reset={token}&email={Uri.EscapeDataString(user.Email)}";
+        var url = $"{root}/#reset={token}&email={Uri.EscapeDataString(user.Email)}";
         using var smtp = new SmtpClient(cfg["Smtp:Host"] ?? "mail", cfg.GetValue("Smtp:Port", 1025));
-        using var mail = new MailMessage("noreply@sysdatiq.local", user.Email, "sysDATIQ – Passwort zurücksetzen",
-            $"Hallo {user.Name},\n\nüber diesen Link kannst du dein Passwort innerhalb von 30 Minuten zurücksetzen:\n{url}\n\nFalls du dies nicht angefordert hast, kannst du diese Nachricht ignorieren.\n\nLokale Testumgebung sysDATIQ");
+        using var mail = new MailMessage("noreply@sysdatiq.local", user.Email, invitation ? "sysDATIQ – Zugang aktivieren" : "sysDATIQ – Passwort zurücksetzen",
+            $"Hallo {user.Name},\n\nüber diesen Link kannst du innerhalb von 30 Minuten dein persönliches Passwort festlegen:\n{url}\n\nFalls du dies nicht angefordert hast, kannst du diese Nachricht ignorieren.\n\nLokale Testumgebung sysDATIQ");
         await smtp.SendMailAsync(mail);
     }
 }

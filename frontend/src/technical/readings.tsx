@@ -613,7 +613,7 @@ function ReadingHistory({
     </section>
   );
 }
-function ReadingForm({
+export function ReadingForm({
   point,
   installation,
   reading,

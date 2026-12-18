@@ -23,7 +23,7 @@ public static class TechnicalEndpoints
             var copies = new Dictionary<Guid, Guid>();
             foreach (var original in input.IncludeChildren ? subtree : [source]) {
                 var copy = JsonSerializer.Deserialize<TechnicalNode>(JsonSerializer.Serialize(original))!;
-                copy.Id = Guid.NewGuid(); copy.ParentId = original.Id == id ? input.ParentId : copies[original.ParentId!.Value];
+                copy.IntakeKey = null; copy.Id = Guid.NewGuid(); copy.ParentId = original.Id == id ? input.ParentId : copies[original.ParentId!.Value];
                 copy.Number = original.Id == id ? input.Number : original.Number[..Math.Min(original.Number.Length, 45)] + "-K" + Guid.NewGuid().ToString("N")[..8];
                 copy.Name = original.Id == id ? input.Name : original.Name;
                 copy.MeasuringPointId = null; copy.DeletedAt = null; copy.MeasureImplemented = false; copy.MeasureNotes = ""; copy.Version = 1; copy.CreatedAt = copy.UpdatedAt = DateTimeOffset.UtcNow;
@@ -51,6 +51,15 @@ public static class TechnicalEndpoints
         group.MapPost("/nodes", async (Guid customerId, TechnicalNode input, AppDbContext db, HttpContext c) =>
         {
             Admin(c); await Sites(db, c, customerId);
+            if (input.IntakeKey.HasValue)
+            {
+                var old = await db.Nodes.SingleOrDefaultAsync(n => n.CustomerId == customerId && n.IntakeKey == input.IntakeKey);
+                if (old != null)
+                {
+                    Require(old.Number == input.Number.Trim().ToUpperInvariant() && old.Kind == input.Kind, "Vorgang bereits übernommen.", 409);
+                    return Results.Ok(View(old));
+                }
+            }
             input.DeletedAt = null; input.Id = Guid.NewGuid(); input.CustomerId = customerId; input.Version = 1;
             input.CreatedAt = input.UpdatedAt = DateTimeOffset.UtcNow;
             await ValidateNode(input, db);
@@ -67,7 +76,7 @@ public static class TechnicalEndpoints
             if (!input.IsActive)
                 Require(!await db.Nodes.AnyAsync(x => x.ParentId == id && x.IsActive) && !await db.Assignments.AnyAsync(x => x.NodeId == id && x.ValidTo == null && db.Points.Any(p => p.Id == x.PointId && p.IsActive)), "Zuerst aktive Untereinträge und zugeordnete Messstellen deaktivieren.");
             var before = JsonSerializer.Serialize(node);
-            input.DeletedAt = node.DeletedAt; input.Id = node.Id; input.CustomerId = node.CustomerId; input.CreatedAt = node.CreatedAt; input.Version = node.Version + 1; input.UpdatedAt = DateTimeOffset.UtcNow;
+            input.IntakeKey = node.IntakeKey; input.DeletedAt = node.DeletedAt; input.Id = node.Id; input.CustomerId = node.CustomerId; input.CreatedAt = node.CreatedAt; input.Version = node.Version + 1; input.UpdatedAt = DateTimeOffset.UtcNow;
             await ValidateNode(input, db); db.Entry(node).CurrentValues.SetValues(input);
             Security.Audit(db, c, "Kataster.Geändert", id.ToString(), customerId, JsonSerializer.Serialize(new { before = JsonDocument.Parse(before).RootElement, after = input }));
             await db.SaveChangesAsync(); return Results.Ok(View(node));

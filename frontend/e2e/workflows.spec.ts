@@ -23,6 +23,7 @@ for (const viewport of [{ name: 'Desktop', width: 1440, height: 960 }, { name: '
     if (viewport.width < 760) await page.getByRole('button', { name: 'Menü öffnen' }).click();
     await page.getByRole('navigation').getByRole('button', { name: 'Kunden', exact: true }).click();
     await page.getByRole('button', { name: '+ Kunde anlegen' }).click();
+    await page.getByRole('button', { name: 'Kompakte Stammdatenanlage' }).click();
     const number = `UI-${viewport.name}-${Date.now()}`;
     await page.getByLabel('Kundennummer *', { exact: true }).fill(number);
     await page.getByLabel('Firmenname *', { exact: true }).fill('Browser-Test GmbH');

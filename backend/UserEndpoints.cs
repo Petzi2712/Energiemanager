@@ -40,9 +40,14 @@ public static class UserEndpoints
             if (error is not null) return Results.Json(new { message = error }, statusCode: 403);
             var u = new AppUser { Email = input.Email.Trim().ToLowerInvariant(), NormalizedEmail = input.Email.Trim().ToUpperInvariant(),
                 Name = input.Name.Trim(), Role = input.Role, IsActive = input.IsActive };
-            u.PasswordHash = hasher.HashPassword(u, "Start_Energie");
+            u.PasswordHash = hasher.HashPassword(u, Pilot.Enabled(c.RequestServices.GetRequiredService<IConfiguration>()) || await db.Customers.AnyAsync(x => ids.Contains(x.Id) && x.Access != "Bestandszugang") ? Security.NewToken() : "Start_Energie");
             u.Memberships = ids.Select(id => new CustomerUser { CustomerId = id, User = u }).ToList();
             db.Users.Add(u);
+            if (c.IsAdmin() && u.Role != Roles.Admin)
+            {
+                foreach (var customerId in await db.Customers.Where(x=>ids.Contains(x.Id) && x.Access=="Pilot freigegeben").Select(x=>x.Id).ToListAsync())
+                    db.SiteScopes.Add(new SiteScope { UserId = u.Id, CustomerId = customerId, Restricted = true });
+            }
             if (!c.IsAdmin())
             {
                 foreach (var customerId in ids)

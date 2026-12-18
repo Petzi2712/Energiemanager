@@ -55,7 +55,7 @@ public static class AuthEndpoints
         api.MapPost("/auth/forgot", async (ForgotInput input, AppDbContext db, HttpContext c, IConfiguration cfg, ILogger<AppUser> logger) =>
         {
             var email = input.Email.Trim().ToUpperInvariant();
-            var u = await db.Users.SingleOrDefaultAsync(x => x.NormalizedEmail == email && x.IsActive);
+            var u = await db.Users.SingleOrDefaultAsync(x => x.NormalizedEmail == email && x.IsActive && (!x.MustChangePassword || x.Role == Roles.Admin || x.Memberships.Any(m => m.Customer.Access == "Bestandszugang")));
             if (u is not null)
             {
                 var token = Security.NewToken();

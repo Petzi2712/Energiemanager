@@ -37,7 +37,7 @@ export function ReportArchive({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [notice, setNotice] = useState(""),
-    [preview, setPreview] = useState<{ analysis: AnalysisResult } | null>(null),
+    [preview, setPreview] = useState<{ analysis: AnalysisResult } | { lines:string[] } | null>(null),
     [release, setRelease] = useState<Report | null>(null),
     [reason, setReason] = useState("");
   const q = useQuery({
@@ -232,7 +232,7 @@ export function ReportArchive({
           title="Archivierter Datenstand"
           onClose={() => setPreview(null)}
         >
-          <AnalysisDisplay data={preview.analysis} />
+          {"lines" in preview ? preview.lines.map((line,i)=><p key={i}>{line}</p>) : <AnalysisDisplay data={preview.analysis} />}
         </Dialog>
       )}
       {release && (

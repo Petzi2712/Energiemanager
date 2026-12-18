@@ -47,14 +47,15 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 var app = builder.Build();
-if (!app.Environment.IsDevelopment())
-    throw new InvalidOperationException("Diese erste Ausbaustufe ist ausschließlich für lokale Entwicklung freigegeben.");
+if (!app.Environment.IsDevelopment() && !(app.Environment.IsEnvironment("Pilot") && Pilot.Enabled(app.Configuration)))
+    throw new InvalidOperationException("Nur lokale Demo oder betreuter Pilot zulässig.");
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
-    if (app.Configuration.GetValue("App:SeedDemo", false)) await Seed.Run(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>());
+    if (Pilot.Enabled(app.Configuration)) await scope.ServiceProvider.GetRequiredService<IPrivateFileStore>().Ready();
+    await Pilot.Initialize(db, app.Configuration, scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>());
 }
 app.Use(async (c, next) =>
 {
@@ -108,10 +109,21 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
     }
     return await next(context);
 });
-api.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", phase = 8, version = "0.8.0" }) : Results.StatusCode(503));
+api.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", phase = 9, version = "0.9.0" }) : Results.StatusCode(503));
 api.MapGet("/auth/csrf", (HttpContext c, IAntiforgery a) => Results.Ok(new { token = a.GetAndStoreTokens(c).RequestToken }));
+api.MapGet("/operations", async (AppDbContext db, HttpContext c, IPrivateFileStore store) =>
+{
+    TechnicalAccess.Admin(c);
+    bool storage;
+    try { await store.Ready(); storage = true; }
+    catch (Azure.RequestFailedException) { storage = false; }
+    return Results.Ok(new { storage, availableGb = new DriveInfo("/").AvailableFreeSpace / 1073741824,
+        attention = await db.ReminderDispatches.CountAsync(j => j.Status == "Unclear" || j.Status == "Failed") });
+}).RequireAuthorization();
+api.MapGet("/profile", () => new { pilot = Pilot.Enabled(app.Configuration) });
 AuthEndpoints.Map(api);
 CustomerEndpoints.Map(api);
+IntakeEndpoints.Map(api);
 UserEndpoints.Map(api);
 TechnicalEndpoints.Map(api);
 MeterEndpoints.Map(api);

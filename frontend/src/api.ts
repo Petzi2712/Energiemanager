@@ -23,6 +23,7 @@ export async function request(path: string, method = 'GET', body?: unknown): Pro
   });
   if (!r.ok) {
     const data = await r.json().catch(() => null);
+    if(data?.correlationId)sessionStorage.setItem('sysdatiq.lastError',data.correlationId);
     if (r.status === 401 && path !== '/auth/login') window.dispatchEvent(new Event('session-expired'));
     throw new ApiError(r.status, data?.message || ({ 400: 'Bitte Eingaben prüfen.', 401: 'Bitte neu anmelden.', 403: 'Für diese Aktion fehlt die Berechtigung.', 404: 'Datensatz nicht gefunden.', 429: 'Zu viele Versuche. Bitte eine Minute warten.' }[r.status] ?? 'Der Dienst ist momentan nicht erreichbar.'));
   }

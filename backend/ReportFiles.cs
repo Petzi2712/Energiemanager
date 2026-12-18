@@ -20,7 +20,7 @@ public static class ReportFiles
     {
         lock (FontLock) { if (GlobalFontSettings.FontResolver == null) GlobalFontSettings.FontResolver = new ReportFontResolver(); }
         using var pdf = new PdfDocument(); pdf.Info.Title = s.Definition.Name; pdf.Info.Author = "sysDATIQ"; pdf.Info.Subject = $"{report.Status} v{report.Sequence} – Datenstand {s.Analysis.AsOf:O}";
-        using var pages = new Pages(pdf, report, s);
+        using var pages = new Pages(pdf, report, s.Analysis.AsOf);
         pages.Title(s.Definition.Name);
         if (s.Logo != null) { using var logo = XImage.FromStream(new MemoryStream(s.Logo)); var width = Math.Min(180, logo.PointWidth); var height = width * logo.PointHeight / logo.PointWidth; if (height > 70) { width *= 70 / height; height = 70; } pages.Image(logo, width, height); }
         pages.Text(s.Motto); pages.Text($"{s.Customer.Name} · ID {s.Customer.Number}"); pages.Text(s.Customer.Address);
@@ -70,11 +70,24 @@ public static class ReportFiles
         pages.Text($"Berechnungsversion: {s.CalculationVersion} · Vorlage v{s.Definition.Version}"); pages.Text("SHA-256 des unveränderlichen JSON-Datenstands:"); pages.Text(report.SnapshotHash);
         pages.Text("Berichts-ID: " + report.Id); pages.Finish(); using var stream = new MemoryStream(); pdf.Save(stream, false); return stream.ToArray();
     }
+    public static byte[] IntakePdf(GeneratedReport report, List<string> lines)
+    {
+        lock (FontLock) { GlobalFontSettings.FontResolver ??= new ReportFontResolver(); }
+        using var pdf = new PdfDocument();
+        using var pages = new Pages(pdf, report, report.CreatedAt);
+        pages.Title(report.Name);
+        foreach (var line in lines) pages.Text(line);
+        pages.Text("SHA-256: " + report.SnapshotHash);
+        pages.Finish();
+        using var stream = new MemoryStream();
+        pdf.Save(stream, false);
+        return stream.ToArray();
+    }
     sealed class Pages : IDisposable
     {
-        readonly PdfDocument pdf; readonly GeneratedReport report; readonly ReportSnapshot snapshot; XGraphics? g; double y;
+        readonly PdfDocument pdf; readonly GeneratedReport report; readonly DateTimeOffset asOf; XGraphics? g; double y;
         readonly XFont normal = new("DejaVuSans", 9); readonly XFont heading = new("DejaVuSans", 13); readonly XFont title = new("DejaVuSans", 21);
-        public Pages(PdfDocument pdf, GeneratedReport report, ReportSnapshot snapshot) { this.pdf = pdf; this.report = report; this.snapshot = snapshot; New(); }
+        public Pages(PdfDocument pdf, GeneratedReport report, DateTimeOffset asOf) { this.pdf = pdf; this.report = report; this.asOf = asOf; New(); }
         void New() { g?.Dispose(); var page = pdf.AddPage(); page.Size = PdfSharp.PageSize.A4; g = XGraphics.FromPdfPage(page); y = 48; g.DrawString("sysDATIQ · Energiebericht", normal, XBrushes.Teal, new XPoint(42, 26)); }
         void Space(double h) { if (y + h > 775) New(); }
         public void Title(string value) { Space(60); Wrap(value, title, 27); y += 12; }
@@ -93,7 +106,7 @@ public static class ReportFiles
                 y = top + 180; Text("Monate · " + unit + " · Lücken werden nicht als Null dargestellt.");
             }
         }
-        public void Finish() { g?.Dispose(); g = null; for (var i = 0; i < pdf.PageCount; i++) { using var footer = XGraphics.FromPdfPage(pdf.Pages[i], XGraphicsPdfPageOptions.Append); footer.DrawString($"v{report.Sequence} · {report.Status} · {snapshot.Analysis.AsOf:yyyy-MM-dd} UTC · Seite {i + 1}/{pdf.PageCount}", new XFont("DejaVuSans", 8), XBrushes.Gray, new XPoint(42, 813)); } }
+        public void Finish() { g?.Dispose(); g = null; for (var i = 0; i < pdf.PageCount; i++) { using var footer = XGraphics.FromPdfPage(pdf.Pages[i], XGraphicsPdfPageOptions.Append); footer.DrawString($"v{report.Sequence} · {report.Status} · {asOf:yyyy-MM-dd} UTC · Seite {i + 1}/{pdf.PageCount}", new XFont("DejaVuSans", 8), XBrushes.Gray, new XPoint(42, 813)); } }
         public void Dispose() => g?.Dispose();
     }
     public static byte[] Excel(GeneratedReport r, ReportSnapshot s)

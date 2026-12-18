@@ -8,6 +8,7 @@ using static Energy.TechnicalAccess;
 namespace Energy;
 public interface IPrivateFileStore
 {
+    Task Ready();
     Task Save(string name, byte[] data, string contentType);
     Task<byte[]> Read(string name);
     Task Delete(string name);
@@ -28,6 +29,7 @@ public class BlobFileStore : IPrivateFileStore
         }
         container = client.GetBlobContainerClient("private-documents");
     }
+    public async Task Ready() => await container.CreateIfNotExistsAsync(PublicAccessType.None);
     public async Task Save(string name, byte[] data, string contentType)
     {
         await container.CreateIfNotExistsAsync(PublicAccessType.None);
@@ -86,6 +88,7 @@ public static class DocumentEndpoints
             Writer(c); var doc = await db.Documents.SingleOrDefaultAsync(x => x.Id == id);
             Require(doc != null, "Datei nicht gefunden.", 404); await Authorize(db, c, doc!.NodeId, doc.ReadingId);
             if (doc.NodeId.HasValue) Admin(c);
+            Require(!await db.Invoices.AnyAsync(b => b.DocumentId == id), "Quelldokument einer Belegrevision bleibt erhalten.", 409);
             doc.DeletedAt = DateTimeOffset.UtcNow;
             Security.Audit(db, c, "Dokument.Gelöscht", id.ToString(), doc.CustomerId, System.Text.Json.JsonSerializer.Serialize(new { doc.Name, doc.NodeId, doc.ReadingId }));
             await db.SaveChangesAsync();

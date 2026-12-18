@@ -20,7 +20,7 @@ public record CustomerInput(
     DateOnly? ContractStart = null,
     bool IsActive = true,
     bool AllowUserManagement = false,
-    int Version = 1);
+    int Version = 1, Guid? CreationKey = null);
 public record UserInput(
     [property: Required, EmailAddress, MaxLength(254)] string Email,
     [property: Required, MaxLength(160)] string Name,

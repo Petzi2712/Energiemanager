@@ -27,12 +27,15 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__Database: Host=db;Database=${POSTGRES_DB:-sysdatiq};Username=${POSTGRES_USER:-sysdatiq};Password=${POSTGRES_PASSWORD:-local-development-only}
       App__BaseUrl: ${APP_BASE_URL:-http://localhost:8080}
       Reminders__WorkerEnabled: ${REMINDERS_WORKER_ENABLED:-true}
-      App__SeedDemo: 'true'
+      App__SeedDemo: ${SEED_DEMO:-true}
+      App__Profile: ${APP_PROFILE:-Demo}
+      App__AdminEmail: ${INITIAL_ADMIN_EMAIL:-}
+      App__AdminPassword: ${INITIAL_ADMIN_PASSWORD:-}
       Smtp__Host: mail
       Smtp__Port: 1025
       Storage__ConnectionString: UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://storage
@@ -70,10 +73,11 @@ services:
     working_dir: /tests
     volumes:
       - ./tests:/tests:ro
+      - ./frontend/e2e/fixtures:/frontend/e2e/fixtures:ro
     environment:
       TEST_BASE_URL: http://web:8080
       MAIL_BASE_URL: http://mail:8025
-    command: [python, -m, unittest, -v, test_api, test_technical, test_workspace, test_excel, test_theory, test_v05, test_v06, test_v07, test_v08]
+    command: [python, -m, unittest, -v, test_api, test_technical, test_workspace, test_excel, test_theory, test_v05, test_v06, test_v07, test_v08, test_v09, test_handover]
     depends_on:
       web:
         condition: service_started

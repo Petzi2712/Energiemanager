@@ -1,16 +1,18 @@
-# sysDATIQ – Anlagen, Zähler und Fuhrpark (v0.8.0)
+# sysDATIQ – Anlagen, Zähler und Fuhrpark (v0.9.0)
 
 Die technische Kunden- und Zählerverwaltung aus deinem Masterprompt: eine echte Webanwendung mit React, ASP.NET Core 10 und PostgreSQL. Daten werden dauerhaft gespeichert. Der vollständige Masterprompt liegt in [docs/MASTERPROMPT.original.md](docs/MASTERPROMPT.original.md).
 
 Ansichten der geprüften Anwendung: [Version 0.3 Desktop mit Darkmodus und Verbrauchsdiagramm](docs/screenshots/verbrauch-dark-desktop.png) · [Smartphone](docs/screenshots/verbrauch-dark-smartphone.png).
 
-## Neu in Version 0.8
+## Version 0.9 – Geführte Erstaufnahme
+
+Unter **Kunden → + Kunde anlegen** beginnt das Interview. Über **Öffnen → Erstaufnahme fortsetzen / ergänzen** geht es am gespeicherten Kapitel weiter. Vorschläge lassen sich im Dialog abschalten. Neue Kunden benötigen die ausdrückliche Pilotfreigabe. Bestandskunden behalten ihren Zugang.
+
+[Bedienung, Pilotprofil und Sicherung](docs/VERSION-0.9.md) · [Prüfprotokoll](docs/PRUEFBERICHT-v0.9.md) · [Meilensteinplan](docs/MEILENSTEIN-0.9-ERSTAUFNAHME-UND-PILOT.md)
+
+## Version 0.8
 
 Datenqualität und frei wählbare Verbrauchsvergleiche unter „Auswertungen“, dokumentierte Kennzahlen, echte versionierte PDF-/Excel-Berichte mit eingefrorenem Datenstand sowie dauerhafte Ableseerinnerungen über das lokale Mailpit. [Bedienung, Berechnungsregeln und Update](docs/VERSION-0.8.md) · [Prüfbericht](docs/PRUEFBERICHT.md).
-
-## Geplanter nächster Meilenstein: Version 0.9
-
-[Geführte Erstaufnahme und erster Kundenpilot](docs/MEILENSTEIN-0.9-ERSTAUFNAHME-UND-PILOT.md): Ablauf nach einem verständlichen Interviewprinzip, fortsetzbare Aufnahme, offene Aufgaben, individuelle Zugänge und Pilotabnahme. Dies ist der Umsetzungsplan; die Anwendung bleibt auf Version 0.8.0.
 
 ## Lokal starten
 
@@ -110,11 +112,11 @@ docker compose -p sysdatiq up --build --force-recreate -d --wait
 
 Falls du bisher ZIP-Dateien verwendest: Die neuen Quelldateien in **denselben Projektordner** übernehmen; die bestehende `.env` behalten und anschließend denselben Compose-Befehl ausführen. In der `.env` bleiben `COMPOSE_PROJECT_NAME=sysdatiq`, `APP_PORT=8080` und die bisherigen Datenbankwerte erhalten. Der Projektname muss der bestehenden Installation entsprechen; er bestimmt die verwendeten Volumes.
 
-Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 7` und `version: "0.7.0"`.
+Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 9` und `version: "0.9.0"`.
 
 Die neue Migration ergänzt die vorhandene Datenbank. Kunden, Benutzer, Passwörter und bisherige Daten bleiben erhalten. Das persistente `blob_data`-Volume enthält private Dateien. **Kein `down -v` zum Aktualisieren verwenden.** Bereits vorhandene Kataster- und Messdaten werden übernommen. Ein Upgrade aus Phase 1 beginnt mit einem leeren technischen Kataster, das über die Oberfläche aufgebaut wird. Die umfangreiche Demo-Struktur wird ausschließlich bei einer neuen, leeren Demo-Datenbank erzeugt.
 
-Die lokale Testversion ist ausschließlich für Entwicklung freigegeben. Containerports für Web und Mailpit sind an `127.0.0.1` gebunden. Datenbank und Backend werden im normalen Compose-Betrieb nicht direkt am Host veröffentlicht. Ein anderer Computer oder ein echtes Smartphone kann daher nicht unmittelbar zugreifen; die Smartphone-Prüfung verwendet eine entsprechend kleine Browseransicht. Für einen späteren Netzwerk- oder Produktivbetrieb sind HTTPS, individuelle Einladungen, Secret Store, Betriebs- und Datenschutzkonzept sowie eine gesonderte Sicherheitsprüfung erforderlich. Die API verweigert den Start außerhalb der Development-Umgebung.
+Die lokale Testversion ist ausschließlich für Entwicklung freigegeben. Containerports für Web und Mailpit sind an `127.0.0.1` gebunden. Datenbank und Backend werden im normalen Compose-Betrieb nicht direkt am Host veröffentlicht. Ein anderer Computer oder ein echtes Smartphone kann daher nicht unmittelbar zugreifen; die Smartphone-Prüfung verwendet eine entsprechend kleine Browseransicht. Für einen späteren Netzwerk- oder Produktivbetrieb sind HTTPS, individuelle Einladungen, Secret Store, Betriebs- und Datenschutzkonzept sowie eine gesonderte Sicherheitsprüfung erforderlich. Das getrennte lokale Pilotprofil erfordert eine eigene Datenbank und individuelle Zugangsdaten.
 
 ## Konfiguration
 
@@ -148,14 +150,7 @@ docker compose ps                  # Status
 
 PostgreSQL-Daten, private Dateien, Session-Schlüssel und Testpostfach liegen in benannten Docker-Volumes. **`docker compose down -v` löscht diese lokalen Daten einschließlich Benutzerpasswörtern.** Zum normalen Stoppen `-v` weglassen.
 
-Ein binär komprimiertes Datenbankbackup ohne plattformabhängige Umleitung erzeugen:
-
-```sh
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/sysdatiq.dump'
-docker compose cp db:/tmp/sysdatiq.dump ./sysdatiq.dump
-```
-
-Das Backup enthält personenbezogene Stammdaten und Passwort-Hashes. Geschützt aufbewahren. Für eine Wiederherstellungsprobe eine separate, leere Testdatenbank verwenden und `pg_restore --no-owner` gegen diese Datenbank ausführen; laufende Anwendungsdaten nicht überschreiben. Für produktiven Betrieb sind zusätzlich dokumentierte und regelmäßig geprobte Sicherungen von Dateien, Schlüsseln und Konfiguration erforderlich.
+Für eine konsistente [Sicherung mit Rücksicherung auf einer separaten Instanz](docs/VERSION-0.9.md#sicherung-und-wiederherstellung) die Skripte in `scripts` verwenden. Eine reine Datenbankkopie enthält weder private Fotos noch Sitzungsschlüssel.
 
 ## Automatisierte Tests
 
@@ -165,7 +160,7 @@ Die API-Tests prüfen echte HTTP-Anfragen und eine echte PostgreSQL-Datenbank. D
 bash scripts/test.sh
 ```
 
-Unter Windows dafür Git Bash oder WSL verwenden. Standard-Testports: 18080 und 18025; bei Bedarf `TEST_APP_PORT` und `TEST_MAIL_PORT` setzen. Die 102 Integrationstests decken Authentifizierung, Passwortwechsel, Reset-E-Mail, einmalige Reset-Links, Kontosperre, Mandantentrennung, Rollenrechte, CSRF, Eingabevalidierung, Duplikate, Historisierung, Konflikte, OpenAPI und Sitzungswiderruf sowie Kataster, Standortrechte, Gerätewechsel, Überläufe, Korrekturhistorie, Bilanzierung und echten privaten Foto-Upload sowie Branding, Logo, Darkmodus, Fuhrpark, Löschrechte/-protokolle und zeitanteilige Verbrauchsreihen ab. Auch Zeitumstellungen, historische Standortfreigaben, die Bilanz gelöschter Unterzähler, theoretische Jahresmengen, geschützte XLSX-Dateien, ZIP-Importe, Manipulationsschutz, atomare Stapel und normale Kundenbenutzer werden geprüft. Die Version-0.5-Prüfungen ergänzen XLSM, CSV-Zuordnung und Zeichensätze, komponentenweise Einsparannahmen, Teilbaumkopien, Konflikte und Historienseiten mit Randverbrauch. Die neun Version-0.6-Fälle prüfen Katasterlöschung, Gesamt-/Gebäudebilanzen, Maßnahmenstatus und private PDFs, Berichtsvorlagen und Standortrechte. Die elf Version-0.7-Fälle prüfen tatsächliche Jahresmengen, Jahresgrenzen, Faktoren und Wechsel, historische Hierarchien, Standortrechte, sehr kleine Werte und den neutralen dynamischen Prompt. Anschließend prüft das Skript Datenpersistenz nach einem API-Neustart.
+Unter Windows dafür Git Bash oder WSL verwenden. Standard-Testports: 18080 und 18025; bei Bedarf `TEST_APP_PORT` und `TEST_MAIL_PORT` setzen. Die Integrationstests decken Authentifizierung, Passwortwechsel, Reset-E-Mail, einmalige Reset-Links, Kontosperre, Mandantentrennung, Rollenrechte, CSRF, Eingabevalidierung, Duplikate, Historisierung, Konflikte, OpenAPI und Sitzungswiderruf sowie Kataster, Standortrechte, Gerätewechsel, Überläufe, Korrekturhistorie, Bilanzierung und echten privaten Foto-Upload sowie Branding, Logo, Darkmodus, Fuhrpark, Löschrechte/-protokolle und zeitanteilige Verbrauchsreihen ab. Auch Zeitumstellungen, historische Standortfreigaben, die Bilanz gelöschter Unterzähler, theoretische Jahresmengen, geschützte XLSX-Dateien, ZIP-Importe, Manipulationsschutz, atomare Stapel und normale Kundenbenutzer werden geprüft. Die Version-0.5-Prüfungen ergänzen XLSM, CSV-Zuordnung und Zeichensätze, komponentenweise Einsparannahmen, Teilbaumkopien, Konflikte und Historienseiten mit Randverbrauch. Die neun Version-0.6-Fälle prüfen Katasterlöschung, Gesamt-/Gebäudebilanzen, Maßnahmenstatus und private PDFs, Berichtsvorlagen und Standortrechte. Die elf Version-0.7-Fälle prüfen tatsächliche Jahresmengen, Jahresgrenzen, Faktoren und Wechsel, historische Hierarchien, Standortrechte, sehr kleine Werte und den neutralen dynamischen Prompt. Anschließend prüft das Skript Datenpersistenz nach einem API-Neustart.
 
 Für Browserprüfungen sind Node.js 24, Python 3 (Standardbibliothek für XLSX-Testdaten) und Chromium/Playwright zusätzlich auf dem Testrechner erforderlich:
 
@@ -176,7 +171,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Die Browserprüfung verwendet den lokalen Systemadministrator. Vor dem gemeinsamen Browserlauf dessen Erstanmeldung in einer separaten Testinstanz abschließen und `E2E_ADMIN_PASSWORD` auf das gewählte Passwort setzen. Auf einer Testinstanz nach dem API-Testlauf lautet es `Test_Energie_2026!`. `E2E_ADMIN_PASSWORD` für den gemeinsamen Lauf immer ausdrücklich setzen. Die Tests erstellen gekennzeichnete Testkunden und sind deshalb für eine separate Testinstanz gedacht. `E2E_BASE_URL` überschreibt die Zieladresse. `CHROMIUM_PATH` erlaubt einen vorhandenen Chromium-Browser; `PYTHON_PATH` kann bei Bedarf den Python-Befehl für XLSX-Testdaten wählen (unter Windows beispielsweise `python`). Fünfzehn Browserabläufe prüfen Desktop und Smartphone, Kundenanlage, Kataster/Verbraucherberechnung, Messstellenanlage, Ablesung mit Foto, Korrektur, Zählertausch, Seitenbreite und die Erstanmeldung eines Kundenbenutzers. Die neuen Abläufe prüfen außerdem Branding am Login, Darkmodus nach Neuladen, Hardware/Erzeuger, Fuhrpark, Bild- und Zählerlöschen, automatische Balken, Drag-and-drop und die fixierte Kopfzeile. Die neuen Jahresbilanz-/Excel-Abläufe wechseln Diagrammtypen, erfassen Jahresmengen und laden echte XLSX-/ZIP-Dateien herunter, füllen Ablesungen ein und importieren sie über die Oberfläche. Zwei weitere Abläufe prüfen Komponentenwahl und gespeicherte Prozentwerte, Teilbaumkopie, die kompakten Historienseiten, frei gewählte Historienzeiträume, CSV-Import und die richtige Reihenfolge der letzten 30 Tage in Europe/Berlin. Zwei weitere prüfen die parallelen Gebäudediagramme, Maßnahmen mit echtem PDF-Upload, Katasterlöschung, Berichtsvorlagen, Eingabehilfen und die neue Navigation. Zwei zusätzliche Abläufe prüfen Jahreskacheln, Gesamtsummen, Abschnittsreihenfolge, einklappbare Konfiguration, Diagramme ohne horizontales Scrollen sowie Promptfilter und die tatsächliche Zwischenablage.
+Die Browserprüfung verwendet den lokalen Systemadministrator. Vor dem gemeinsamen Browserlauf dessen Erstanmeldung in einer separaten Testinstanz abschließen und `E2E_ADMIN_PASSWORD` auf das gewählte Passwort setzen. Auf einer Testinstanz nach dem API-Testlauf lautet es `Test_Energie_2026!`. `E2E_ADMIN_PASSWORD` für den gemeinsamen Lauf immer ausdrücklich setzen. Die Tests erstellen gekennzeichnete Testkunden und sind deshalb für eine separate Testinstanz gedacht. `E2E_BASE_URL` überschreibt die Zieladresse. `CHROMIUM_PATH` erlaubt einen vorhandenen Chromium-Browser; `PYTHON_PATH` kann bei Bedarf den Python-Befehl für XLSX-Testdaten wählen (unter Windows beispielsweise `python`). Die Browserabläufe prüfen Desktop und Smartphone, Kundenanlage, Kataster/Verbraucherberechnung, Messstellenanlage, Ablesung mit Foto, Korrektur, Zählertausch, Seitenbreite und die Erstanmeldung eines Kundenbenutzers. Die neuen Abläufe prüfen außerdem Branding am Login, Darkmodus nach Neuladen, Hardware/Erzeuger, Fuhrpark, Bild- und Zählerlöschen, automatische Balken, Drag-and-drop und die fixierte Kopfzeile. Die neuen Jahresbilanz-/Excel-Abläufe wechseln Diagrammtypen, erfassen Jahresmengen und laden echte XLSX-/ZIP-Dateien herunter, füllen Ablesungen ein und importieren sie über die Oberfläche. Zwei weitere Abläufe prüfen Komponentenwahl und gespeicherte Prozentwerte, Teilbaumkopie, die kompakten Historienseiten, frei gewählte Historienzeiträume, CSV-Import und die richtige Reihenfolge der letzten 30 Tage in Europe/Berlin. Zwei weitere prüfen die parallelen Gebäudediagramme, Maßnahmen mit echtem PDF-Upload, Katasterlöschung, Berichtsvorlagen, Eingabehilfen und die neue Navigation. Zwei zusätzliche Abläufe prüfen Jahreskacheln, Gesamtsummen, Abschnittsreihenfolge, einklappbare Konfiguration, Diagramme ohne horizontales Scrollen sowie Promptfilter und die tatsächliche Zwischenablage.
 
 ## Entwicklung ohne kompletten Container-Neubau
 

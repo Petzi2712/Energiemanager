@@ -1,4 +1,5 @@
 """v0.8: Berechnung, Datenqualität, unveränderliche Exporte und lokale Versandwarteschlange."""
+from pilot import activate
 import datetime as dt
 import hashlib
 import io
@@ -51,7 +52,7 @@ class ProfessionalV08(unittest.TestCase):
     def user(self,restricted=None):
         email=uuid.uuid4().hex+'@example.test';code,u=self.req('/api/users/','POST',{'name':'Prüfbenutzer','email':email,'role':'CustomerUser','customerIds':[self.cid]});self.assertEqual(code,201,u)
         if restricted is not None:self.assertEqual(self.req('/api/users/'+u['id']+'/site-access','PUT',{'customerId':self.cid,'restricted':True,'siteIds':restricted})[0],200)
-        client=Client();self.assertEqual(client.login(email,'Start_Energie')[0],200);self.assertEqual(client.change()[0],200);return u,client
+        client=Client();activate(self,self.admin,self.cid,u,client,restricted);return u,client
     def reminder(self,user,**values):
         body={'enabled':True,'day':1,'hour':9,'minute':0,'followUpDays':7,'timeZone':'Europe/Berlin','userIds':[user['id']],'version':1};body.update(values)
         return self.req('/api/reminders/'+self.cid+'/','PUT',body)
@@ -119,7 +120,7 @@ class ProfessionalV08(unittest.TestCase):
         self.assertEqual(self.req(path+'/process','POST')[1]['sent'],1);self.assertEqual(self.req(path+'/process','POST')[1]['sent'],0)
         jobs=self.req(path+'/')[1]['jobs'];self.assertEqual(sum(j['status']=='Sent' for j in jobs),1);self.assertEqual(sum(j['status']=='Pending' for j in jobs),1)
         job=next(j for j in jobs if j['status']=='Sent');self.assertEqual(job['attempts'],1)
-        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}));messages=json.load(opener.open(MAIL+'/api/v1/search?query='+urllib.parse.quote('to:'+u['email'])))['messages'];self.assertEqual(len(messages),1)
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}));messages=json.load(opener.open(MAIL+'/api/v1/search?query='+urllib.parse.quote('to:'+u['email'])))['messages'];messages=[m for m in messages if 'Zugang aktivieren' not in m['Subject']];self.assertEqual(len(messages),1)
         message=json.load(opener.open(MAIL+'/api/v1/message/'+messages[0]['ID']));self.assertIn(job['id'],message['Text']);self.assertIn('readings=1',message['Text'])
     def test_11_reminder_revoked_user_cancel_and_audit(self):
         self.measured();u,client=self.user();self.reminder(u,followUpDays=0);path='/api/reminders/'+self.cid;self.assertEqual(self.req(path+'/plan','POST')[1]['planned'],1)

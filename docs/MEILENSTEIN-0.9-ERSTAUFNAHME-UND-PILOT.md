@@ -1,6 +1,6 @@
 # Meilenstein 0.9 – Geführte Erstaufnahme und erster Kundenpilot
 
-Planungsstand: 30.11.2026. Geprüfte Ausgangsbasis: Commit `965e6af`, Anwendungsversion 0.8.0. **Dieses Dokument ist ein Umsetzungsplan; die beschriebenen 0.9-Funktionen sind noch nicht implementiert.**
+Planungsstand: 30.11.2026. Geprüfte Ausgangsbasis: Commit `965e6af`, Anwendungsversion 0.8.0. Der folgende Plan beschreibt die Ausgangslage. Den Umsetzungsstand dokumentieren die [Anleitung](VERSION-0.9.md) und das [Prüfprotokoll](PRUEFBERICHT-v0.9.md).
 
 ## 1. Ziel und Pilotumfang
 

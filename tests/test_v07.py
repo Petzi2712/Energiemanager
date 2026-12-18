@@ -1,4 +1,5 @@
 """Gemessene Jahresmengen, Hierarchiesummen und neutraler Analyseexport."""
+from pilot import activate
 import datetime as dt
 import unittest
 import uuid
@@ -90,7 +91,7 @@ class AnalyticsIntegration(unittest.TestCase):
         self.read(p,C,10000);self.read(p,D,10010)
         email='scope-'+self.tag+'@example.test';code,u=self.admin.req('/api/users/','POST',{'email':email,'name':'Berechtigter Leser','role':'Reader','customerIds':[self.customer['id']]});self.assertEqual(code,201,u)
         self.assertEqual(self.admin.req('/api/users/'+u['id']+'/site-access','PUT',{'customerId':self.customer['id'],'restricted':True,'siteIds':[self.site['id']]})[0],200)
-        reader=Client();self.assertEqual(reader.login(email,'Start_Energie')[0],200);self.assertEqual(reader.change()[0],200)
+        reader=Client();activate(self,self.admin,self.customer["id"],u,reader,True)
         row=self.overview(client=reader)['points'][0];self.assertEqual(row['year']['value'],10)
         code,r=reader.req('/api/reports/'+self.customer['id']+'/analysis-prompt','POST',{'from':YEAR.astimezone(ZoneInfo('Europe/Berlin')).date().isoformat(),'to':NOW.date().isoformat()});self.assertEqual(code,200,r);self.assertNotIn('9999',r['text']);self.assertNotIn(hidden['id'],r['text'])
         self.assertEqual(reader.req('/api/technical/'+self.customer['id']+'/meter-overview?nodeId='+hidden['id'])[0],404)

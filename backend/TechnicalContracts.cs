@@ -6,7 +6,7 @@ public record PointInput(
     [property: Required, MaxLength(60)] string Number, [property: Required, MaxLength(200)] string Name,
     Guid NodeId, Guid? ParentPointId, DateTimeOffset At, DeviceInput Device, decimal? InitialValue = null,
     string Medium = "Electricity", string Unit = "kWh", string Quantity = "Energie", string Direction = "Import",
-    int ReadingIntervalDays = 30, decimal? MaxDailyConsumption = null, string Supplier = "", string TariffReference = "", string Notes = "", bool IsActive = true, int Version = 1);
+    int ReadingIntervalDays = 30, decimal? MaxDailyConsumption = null, string Supplier = "", string TariffReference = "", string Notes = "", bool IsActive = true, int Version = 1, Guid? IntakeKey = null);
 public record AssignmentInput(Guid NodeId, Guid? ParentPointId, DateTimeOffset At, int Version);
 public record ReadingInput(DateTimeOffset At, decimal Value, string Comment = "", string Event = "", string Reason = "", bool ConfirmWarning = false, bool IsRollover = false, int Version = 1);
 public record ReplacementInput(DateTimeOffset At, decimal? OldEndValue, decimal? NewStartValue, DeviceInput Device, [property: Required, MaxLength(2000)] string Reason, int Version, bool ConfirmIncomplete = false);

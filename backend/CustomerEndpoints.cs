@@ -25,7 +25,12 @@ public static class CustomerEndpoints
         {
             if (!c.IsAdmin()) return Results.Forbid();
             var error = Validate(input); if (error is not null) return Results.BadRequest(new { message = error });
-            var customer = new Customer(); Apply(customer, input);
+            if (input.CreationKey.HasValue)
+            {
+                var prior = await Security.AccessibleCustomers(db, c).SingleOrDefaultAsync(x => x.CreationKey == input.CreationKey);
+                if (prior != null) return Results.Ok(Security.CustomerView(prior, true));
+            }
+            var customer = new Customer { Access = "Nur Aufnahme", CreationKey = input.CreationKey }; Apply(customer, input);
             db.Customers.Add(customer); db.Memberships.Add(new CustomerUser { Customer = customer, UserId = c.UserId() });
             Security.Audit(db, c, "Kunde.Angelegt", customer.Id.ToString(), customer.Id,
                 JsonSerializer.Serialize(Security.CustomerView(customer, true)));

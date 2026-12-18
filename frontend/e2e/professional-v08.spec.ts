@@ -172,14 +172,44 @@ for (const width of [1440, 390])
     await expect(
       archive.getByText("Freigegeben", { exact: true }),
     ).toBeVisible();
-    const reminder = page
-      .locator("section.panel")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Automatische Ableseerinnerungen",
-          exact: true,
-        }),
-      });
+    // Erinnerungen dürfen erst nach Freigabe des neuen Kunden versendet werden.
+    const path = "/api/intakes/" + customer.id;
+    const token = (await (await page.request.get("/api/auth/csrf")).json())
+      .token;
+    const headers = { "X-CSRF-TOKEN": token };
+    const answers = {
+      goal: "Transparenz",
+      owner: "Test",
+      date: "2025-01-01",
+      reader: "Test",
+      next: "2099-01-01",
+      handover: "geprüft",
+    };
+    const save = await page.request.put(path + "/", {
+      headers,
+      data: { version: 0, step: 7, operation: crypto.randomUUID(), answers },
+    });
+    expect(save.ok(), await save.text()).toBeTruthy();
+    const check = (await (await page.request.get(path + "/check")).json())
+      .check;
+    const release = await page.request.put(path + "/", {
+      headers,
+      data: {
+        version: 1,
+        step: 7,
+        operation: crypto.randomUUID(),
+        answers,
+        check,
+        action: "release",
+      },
+    });
+    expect(release.ok(), await release.text()).toBeTruthy();
+    const reminder = page.locator("section.panel").filter({
+      has: page.getByRole("heading", {
+        name: "Automatische Ableseerinnerungen",
+        exact: true,
+      }),
+    });
     await reminder
       .getByRole("checkbox", { name: "Erinnerungen aktivieren", exact: true })
       .check();

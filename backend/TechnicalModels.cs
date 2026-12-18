@@ -9,6 +9,7 @@ public class TechnicalNode
     public string MeasureNotes { get; set; } = "";
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid CustomerId { get; set; }
+    public Guid? IntakeKey { get; set; }
     public Guid? ParentId { get; set; }
     public string Kind { get; set; } = "Site";
     public string Number { get; set; } = "";
@@ -53,6 +54,7 @@ public class TechnicalNode
 }
 public class MeasuringPoint
 {
+    public Guid? IntakeKey { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid CustomerId { get; set; }

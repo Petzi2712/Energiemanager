@@ -95,7 +95,7 @@ public static class Reminders
         {
             if (stage == 1 && s.FollowUpDays == 0) continue;
             if (await db.ReminderDispatches.AnyAsync(j => j.CustomerId == s.CustomerId && j.Cycle == cycle && j.Stage == stage && j.UserId == userId)) continue;
-            var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.IsActive && u.Role != Roles.Reader && u.Memberships.Any(m => m.CustomerId == s.CustomerId && m.Customer.IsActive));
+            var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.IsActive && u.Role != Roles.Reader && u.Memberships.Any(m => m.CustomerId == s.CustomerId && m.Customer.IsActive && m.Customer.Access != "Nur Aufnahme"));
             if (user == null || !(await Due(db, s.CustomerId, userId, DateTimeOffset.UtcNow)).Any()) continue;
             var job = new ReminderDispatch { CustomerId = s.CustomerId, UserId = userId, Cycle = cycle, Stage = stage, SettingsVersion = s.Version, Email = user.Email, DueAt = at.AddDays(stage == 1 ? s.FollowUpDays : 0) };
             job.MessageId = $"<{job.Id:N}@sysdatiq.local>"; db.ReminderDispatches.Add(job); count++;
@@ -131,7 +131,7 @@ public static class Reminders
             var job = await db.ReminderDispatches.SingleAsync(j => j.Id == id);
             if (job.Status is not ("Pending" or "Retry") || job.DueAt > DateTimeOffset.UtcNow) continue;
             var setting = await db.ReminderSettings.AsNoTracking().SingleAsync(s => s.CustomerId == job.CustomerId);
-            var valid = setting.Enabled && setting.Version == job.SettingsVersion && setting.UserIds.Contains(job.UserId) && await db.Users.AnyAsync(u => u.Id == job.UserId && u.IsActive && u.Email == job.Email && u.Role != Roles.Reader && u.Memberships.Any(m => m.CustomerId == job.CustomerId && m.Customer.IsActive));
+            var valid = setting.Enabled && setting.Version == job.SettingsVersion && setting.UserIds.Contains(job.UserId) && await db.Users.AnyAsync(u => u.Id == job.UserId && u.IsActive && u.Email == job.Email && u.Role != Roles.Reader && u.Memberships.Any(m => m.CustomerId == job.CustomerId && m.Customer.IsActive && m.Customer.Access != "Nur Aufnahme"));
             var points = valid ? await Due(db, job.CustomerId, job.UserId, DateTimeOffset.UtcNow) : [];
             if (!valid || points.Count == 0) { job.Status = "Cancelled"; job.LastError = valid ? "Alle freigegebenen Messstellen abgelesen." : "Konfiguration oder Berechtigung geändert."; job.Version++; Audit(db, job, "Erinnerung.Abgebrochen"); await db.SaveChangesAsync(); continue; }
             var host = cfg["Smtp:Host"] ?? "mail";

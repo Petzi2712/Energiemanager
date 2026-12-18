@@ -28,7 +28,16 @@ public static class MeterEndpoints
             Admin(c); await Sites(db, c, customerId); Validate(input);
             Require(input.At <= DateTimeOffset.UtcNow.AddMinutes(5), "Einbaudatum liegt in der Zukunft.");
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-            var point = new MeasuringPoint { CustomerId = customerId }; Apply(point, input);
+            if (input.IntakeKey.HasValue)
+            {
+                var old = await db.Points.SingleOrDefaultAsync(p => p.CustomerId == customerId && p.IntakeKey == input.IntakeKey);
+                if (old != null)
+                {
+                    Require(old.Number == input.Number.Trim().ToUpperInvariant(), "Messstelle bereits übernommen.", 409);
+                    return Results.Ok(old);
+                }
+            }
+            var point = new MeasuringPoint { CustomerId = customerId, IntakeKey = input.IntakeKey }; Apply(point, input);
             var assignment = await Assignment(db, customerId, point.Id, input.NodeId, input.ParentPointId, input.At);
             await CheckParent(db, point, assignment.ParentPointId);
             var (device, installation) = Install(customerId, point.Id, input.At, input.Device);
