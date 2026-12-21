@@ -74,8 +74,7 @@ export function ReminderSettings({ customerId }: { customerId: string }) {
       <h2>Automatische Ableseerinnerungen</h2>
       <p>
         Monatliche Planung und eine optionale Folgeerinnerung, nur für fällige
-        Messstellen der freigegebenen Standorte. Versand in dieser lokalen
-        Version ausschließlich an Mailpit.
+        Messstellen der freigegebenen Standorte. Versand über {q.data?.transport ?? "den konfigurierten Mailserver"}.
       </p>
       <ErrorBox error={error || q.error} />
       {notice && (
@@ -196,7 +195,7 @@ export function ReminderSettings({ customerId }: { customerId: string }) {
                 "POST",
               );
               setNotice(
-                `${r.sent} Nachrichten von SMTP angenommen. In Mailpit prüfen.`,
+                `${r.sent} Nachrichten von SMTP angenommen. Versandprotokoll prüfen.`,
               );
             })
           }
@@ -208,7 +207,7 @@ export function ReminderSettings({ customerId }: { customerId: string }) {
         <summary>Versandprotokoll (letzte 100 Aufträge)</summary>
         <p className="subtle">
           „SMTP angenommen“ ist keine Zustellbestätigung. Bei „Unklar“ zuerst
-          Mailpit mit der Auftrags-ID prüfen. Erneutes Senden kann eine bereits
+          Versand mit der Auftrags-ID prüfen. Erneutes Senden kann eine bereits
           angenommene Nachricht duplizieren.
         </p>
         <div className="table-wrap">
@@ -280,13 +279,13 @@ export function ReminderSettings({ customerId }: { customerId: string }) {
               });
             }}
           >
-            <Field label="Ergebnis der Mailpit-Prüfung">
+            <Field label="Ergebnis der Versandprüfung">
               <select
                 value={decision}
                 onChange={(e) => setDecision(e.target.value)}
               >
                 <option value="Cancelled">Auftrag abbrechen</option>
-                <option value="Sent">Annahme in Mailpit bestätigt</option>
+                <option value="Sent">Annahme bestätigt</option>
                 <option value="Pending">
                   Erneut senden (Duplikat möglich)
                 </option>

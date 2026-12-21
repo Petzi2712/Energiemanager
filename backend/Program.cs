@@ -18,6 +18,14 @@ if (args.Contains("--healthcheck"))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsEnvironment("Nas"))
+{
+    var dir = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY") ?? throw new InvalidOperationException("Systemd-Zugangsdaten fehlen.");
+    builder.Configuration.AddJsonFile(Path.Combine(dir,"app.json"),false,false);
+    builder.Configuration["App:Profile"]="Nas";
+    Nas.Validate(builder.Configuration);
+}
+else if (Nas.Enabled(builder.Configuration)) throw new InvalidOperationException("NAS-Profil benötigt eigene Laufzeitumgebung.");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Database")
     ?? throw new InvalidOperationException("ConnectionStrings__Database fehlt.")));
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
@@ -27,14 +35,15 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     o.Cookie.Name = "sysdatiq.session";
     o.Cookie.HttpOnly = true;
     o.Cookie.SameSite = SameSiteMode.Strict;
-    o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    o.Cookie.SecurePolicy = Nas.Enabled(builder.Configuration) ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
     o.ExpireTimeSpan = TimeSpan.FromHours(8);
     o.SlidingExpiration = false;
     o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
 });
 builder.Services.AddAuthorization();
-builder.Services.AddSingleton<IPrivateFileStore, BlobFileStore>();
+if (Nas.Enabled(builder.Configuration)) builder.Services.AddSingleton<IPrivateFileStore, LocalFiles>();
+else builder.Services.AddSingleton<IPrivateFileStore, BlobFileStore>();
 builder.Services.AddHostedService<DocumentCleanup>();
 builder.Services.AddHostedService<ReminderWorker>();
 builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict; });
@@ -47,7 +56,7 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 var app = builder.Build();
-if (!app.Environment.IsDevelopment() && !(app.Environment.IsEnvironment("Pilot") && Pilot.Enabled(app.Configuration)))
+if (!Nas.Enabled(app.Configuration) && !app.Environment.IsDevelopment() && !(app.Environment.IsEnvironment("Pilot") && Pilot.Enabled(app.Configuration)))
     throw new InvalidOperationException("Nur lokale Demo oder betreuter Pilot zulässig.");
 
 using (var scope = app.Services.CreateScope())
@@ -116,11 +125,11 @@ api.MapGet("/operations", async (AppDbContext db, HttpContext c, IPrivateFileSto
     TechnicalAccess.Admin(c);
     bool storage;
     try { await store.Ready(); storage = true; }
-    catch (Azure.RequestFailedException) { storage = false; }
+    catch (Exception ex) when (ex is Azure.RequestFailedException or IOException or UnauthorizedAccessException) { storage = false; }
     return Results.Ok(new { storage, availableGb = new DriveInfo("/").AvailableFreeSpace / 1073741824,
         attention = await db.ReminderDispatches.CountAsync(j => j.Status == "Unclear" || j.Status == "Failed") });
 }).RequireAuthorization();
-api.MapGet("/profile", () => new { pilot = Pilot.Enabled(app.Configuration) });
+api.MapGet("/profile", () => new { pilot = Pilot.Enabled(app.Configuration), nas = Nas.Enabled(app.Configuration) });
 AuthEndpoints.Map(api);
 CustomerEndpoints.Map(api);
 IntakeEndpoints.Map(api);

@@ -52,9 +52,9 @@ public static class Security
     {
         var root = cfg["App:BaseUrl"] ?? "http://localhost:8080";
         var url = $"{root}/#reset={token}&email={Uri.EscapeDataString(user.Email)}";
-        using var smtp = new SmtpClient(cfg["Smtp:Host"] ?? "mail", cfg.GetValue("Smtp:Port", 1025));
-        using var mail = new MailMessage("noreply@sysdatiq.local", user.Email, invitation ? "sysDATIQ – Zugang aktivieren" : "sysDATIQ – Passwort zurücksetzen",
-            $"Hallo {user.Name},\n\nüber diesen Link kannst du innerhalb von 30 Minuten dein persönliches Passwort festlegen:\n{url}\n\nFalls du dies nicht angefordert hast, kannst du diese Nachricht ignorieren.\n\nLokale Testumgebung sysDATIQ");
+        using var smtp = Nas.Client(cfg);
+        using var mail = new MailMessage(Nas.Sender(cfg), user.Email, invitation ? "sysDATIQ – Zugang aktivieren" : "sysDATIQ – Passwort zurücksetzen",
+            $"Hallo {user.Name},\n\nüber diesen Link kannst du innerhalb von 30 Minuten dein persönliches Passwort festlegen:\n{url}\n\nFalls du dies nicht angefordert hast, kannst du diese Nachricht ignorieren.\n\n{(Nas.Enabled(cfg) ? "sysDATIQ" : "Lokale Testumgebung sysDATIQ")}");
         await smtp.SendMailAsync(mail);
     }
 }

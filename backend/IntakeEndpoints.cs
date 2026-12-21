@@ -91,7 +91,7 @@ public static class IntakeEndpoints
             await db.SaveChangesAsync();
             await Security.SendReset(cfg, user!, token, true);
             await tx.CommitAsync();
-            return Results.Ok(new { message = "Aktivierungslink an Mailpit gesendet. 30 Minuten gültig." });
+            return Results.Ok(new { message = Nas.Enabled(cfg) ? "Aktivierungslink an SMTP übergeben. 30 Minuten gültig." : "Aktivierungslink an Mailpit gesendet. 30 Minuten gültig." });
         });
     }
 

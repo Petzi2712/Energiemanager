@@ -1,0 +1,17 @@
+[Unit]
+Description=sysDATIQ IMAPS
+After=network-online.target
+[Service]
+Type=oneshot
+User=sysdatiq-inbox
+Group=sysdatiq-inbox
+StateDirectory=sysdatiq-inbox
+StateDirectoryMode=0700
+LoadCredential=imap.json:/etc/sysdatiq/imap.json
+ExecStart=/usr/bin/python3 -I /opt/sysdatiq/current/inbox.py
+TimeoutStartSec=180
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077

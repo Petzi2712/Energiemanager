@@ -77,7 +77,7 @@ public static class AuthEndpoints
                 }
                 await db.SaveChangesAsync();
             }
-            return Results.Ok(new { message = "Falls ein aktives Konto existiert, wurde eine Nachricht an das lokale Testpostfach gesendet." });
+            return Results.Ok(new { message = Nas.Enabled(cfg) ? "Falls ein aktives Konto existiert, prüfen Sie Ihr E-Mail-Postfach." : "Falls ein aktives Konto existiert, wurde eine Nachricht an das lokale Testpostfach gesendet." });
         }).RequireRateLimiting("authentication");
         api.MapPost("/auth/reset", async (ResetInput input, AppDbContext db, IPasswordHasher<AppUser> hasher, HttpContext c) =>
         {

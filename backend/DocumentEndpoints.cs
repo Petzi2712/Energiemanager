@@ -58,7 +58,8 @@ public static class DocumentEndpoints
             if (nodeId.HasValue && bytes.AsSpan().StartsWith("%PDF-"u8)) { contentType = "application/pdf"; extension = ".pdf"; }
             else
             {
-                try
+                if (store is LocalFiles) { bytes = await Nas.Image(bytes,false); contentType="image/jpeg"; extension=".jpg"; }
+                else try
                 {
                     var info = new MagickImageInfo(bytes);
                     Require(info.Format is MagickFormat.Jpeg or MagickFormat.Png && info.Width > 0 && info.Height > 0 && (ulong)info.Width * info.Height <= 24000000, "Nur JPEG-/PNG-Fotos mit maximal 24 Megapixeln verwenden.");
@@ -73,7 +74,7 @@ public static class DocumentEndpoints
                 Name = Path.GetFileNameWithoutExtension(file.FileName).Replace('\r', '_').Replace('\n', '_')[..Math.Min(Path.GetFileNameWithoutExtension(file.FileName).Length, 100)] + extension, ContentType = contentType };
             document.BlobName = $"{customerId}/{document.Id}{extension}";
             try { await store.Save(document.BlobName, bytes, contentType); }
-            catch (RequestFailedException) { throw new TechnicalFault(503, "Dateispeicher ist nicht erreichbar. Bitte Azurite prüfen und den Upload wiederholen."); }
+            catch (Exception ex) when (ex is RequestFailedException or IOException or UnauthorizedAccessException) { throw new TechnicalFault(503, "Dateispeicher ist nicht erreichbar. Speicher und Berechtigungen prüfen."); }
             db.Documents.Add(document); Security.Audit(db, c, "Dokument.Hochgeladen", document.Id.ToString(), customerId);
             try { await db.SaveChangesAsync(); } catch { await store.Delete(document.BlobName); throw; }
             return Results.Created($"/api/documents/{document.Id}", new { document.Id, document.Name, document.ContentType });
@@ -124,7 +125,7 @@ public class DocumentCleanup(IServiceScopeFactory scopes, ILogger<DocumentCleanu
     public static async Task RemoveBlob(StoredDocument doc, IPrivateFileStore store, AppDbContext db, ILogger log)
     {
         try { await store.Delete(doc.BlobName); doc.BlobDeleted = true; await db.SaveChangesAsync(); }
-        catch (Exception ex) when (ex is RequestFailedException or HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is RequestFailedException or IOException or UnauthorizedAccessException or HttpRequestException or TaskCanceledException)
         { log.LogWarning("Dateibereinigung für Dokument {DocumentId} wird wiederholt.", doc.Id); }
     }
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

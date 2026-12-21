@@ -29,7 +29,8 @@ public static class WorkspaceEndpoints
             var file = (await c.Request.ReadFormAsync()).Files.GetFile("file");
             Require(file != null && file.Length is > 0 and <= 2 * 1024 * 1024, "PNG-/JPEG-Logo bis 2 MB auswählen.");
             using var buffer = new MemoryStream(); await file!.CopyToAsync(buffer); var bytes = buffer.ToArray();
-            try {
+            if (Nas.Enabled(c.RequestServices.GetRequiredService<IConfiguration>())) bytes=await Nas.Image(bytes,true);
+            else try {
                 var info = new MagickImageInfo(bytes);
                 Require(info.Format is MagickFormat.Png or MagickFormat.Jpeg && (ulong)info.Width * info.Height <= 12000000, "Logo als PNG oder JPEG mit höchstens 12 Megapixeln verwenden.");
                 using var image = new MagickImage(bytes, new MagickReadSettings { Format = info.Format });

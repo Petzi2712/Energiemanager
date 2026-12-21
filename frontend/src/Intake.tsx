@@ -1094,7 +1094,7 @@ function Interview({
                   </p>
                   {users(customer)}
                   <details>
-                    <summary>Erinnerungen mit Mailpit</summary>
+                    <summary>Erinnerungen per E-Mail</summary>
                     <ReminderSettings customerId={id} />
                   </details>
                 </>
@@ -1266,7 +1266,7 @@ function Interview({
                                       confirm(
                                         "Aktivierungslink an " +
                                           u.email +
-                                          " über Mailpit senden?",
+                                          " per E-Mail senden?",
                                       )
                                     )
                                       say(

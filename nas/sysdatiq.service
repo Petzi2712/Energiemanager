@@ -1,0 +1,22 @@
+[Unit]
+Description=sysDATIQ NAS
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+[Service]
+User=sysdatiq
+Group=sysdatiq
+WorkingDirectory=/opt/sysdatiq/current/api
+StateDirectory=sysdatiq
+StateDirectoryMode=0700
+LoadCredential=app.json:/etc/sysdatiq/app.json
+Environment=ASPNETCORE_ENVIRONMENT=Nas ASPNETCORE_URLS=http://127.0.0.1:5080 DOTNET_gcServer=0 DOTNET_PROCESSOR_COUNT=1
+ExecStart=/usr/bin/dotnet /opt/sysdatiq/current/api/Energy.Api.dll
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+[Install]
+WantedBy=multi-user.target

@@ -135,19 +135,19 @@ public static class Reminders
             var points = valid ? await Due(db, job.CustomerId, job.UserId, DateTimeOffset.UtcNow) : [];
             if (!valid || points.Count == 0) { job.Status = "Cancelled"; job.LastError = valid ? "Alle freigegebenen Messstellen abgelesen." : "Konfiguration oder Berechtigung geändert."; job.Version++; Audit(db, job, "Erinnerung.Abgebrochen"); await db.SaveChangesAsync(); continue; }
             var host = cfg["Smtp:Host"] ?? "mail";
-            Require(new[] { "mail", "localhost", "127.0.0.1", "::1" }.Contains(host), "Ableseerinnerungen sind in dieser lokalen Version ausschließlich für Mailpit freigegeben.", 400);
+            Require(Nas.Enabled(cfg) || new[] { "mail", "localhost", "127.0.0.1", "::1" }.Contains(host), "Ableseerinnerungen sind in dieser lokalen Version ausschließlich für Mailpit freigegeben.", 400);
             job.Status = "Sending"; job.Attempts++; job.LeaseUntil = DateTimeOffset.UtcNow.AddMinutes(3); job.Version++;
             try { await db.SaveChangesAsync(); } catch (DbUpdateConcurrencyException) { continue; } // Nur der erfolgreiche Besitzer sendet.
             var customer = await db.Customers.AsNoTracking().SingleAsync(x => x.Id == job.CustomerId);
             var root = cfg["App:BaseUrl"] ?? "http://localhost:8080";
-            using var message = new MailMessage("noreply@sysdatiq.local", job.Email, $"sysDATIQ – {(job.Stage == 1 ? "Folgeerinnerung" : "Ableseerinnerung")} {job.Cycle}",
-                $"Für {customer.Name} sind folgende Zählerablesungen fällig:\n\n" + string.Join("\n", points.Select(p => $"{p.Number} · {p.Name} ({p.Unit}), Intervall {p.ReadingIntervalDays} Tage")) + $"\n\nBitte im geschützten Portal anmelden:\n{root.TrimEnd('/')}/?readings=1&customerId={job.CustomerId}\n\nLokale Testumgebung – Mailpit. Auftrags-ID {job.Id}. Keine automatische Annahme einer Zustellung.");
+            using var message = new MailMessage(Nas.Sender(cfg), job.Email, $"sysDATIQ – {(job.Stage == 1 ? "Folgeerinnerung" : "Ableseerinnerung")} {job.Cycle}",
+                $"Für {customer.Name} sind folgende Zählerablesungen fällig:\n\n" + string.Join("\n", points.Select(p => $"{p.Number} · {p.Name} ({p.Unit}), Intervall {p.ReadingIntervalDays} Tage")) + $"\n\nBitte im geschützten Portal anmelden:\n{root.TrimEnd('/')}/?readings=1&customerId={job.CustomerId}\n\n{(Nas.Enabled(cfg) ? "sysDATIQ" : "Lokale Testumgebung – Mailpit.")} Auftrags-ID {job.Id}. Keine automatische Annahme einer Zustellung.");
             message.Headers.Add("Message-ID", job.MessageId);
-            using var smtp = new SmtpClient(host, cfg.GetValue("Smtp:Port", 1025)) { Timeout = 15000 };
+            using var smtp = Nas.Client(cfg);
             try { await smtp.SendMailAsync(message).WaitAsync(TimeSpan.FromSeconds(25)); job.Status = "Sent"; job.SentAt = DateTimeOffset.UtcNow; job.LastError = "SMTP hat die Nachricht angenommen; keine Zustellbestätigung."; sent++; }
             catch (SmtpException ex) when ((int)ex.StatusCode is >= 400 and < 500) { job.Status = job.Attempts < 3 ? "Retry" : "Failed"; job.DueAt = DateTimeOffset.UtcNow.AddMinutes(5 * Math.Pow(2, job.Attempts - 1)); job.LastError = $"Temporäre SMTP-Ablehnung {(int)ex.StatusCode}."; }
             catch (SmtpException ex) when ((int)ex.StatusCode >= 500) { job.Status = "Failed"; job.LastError = $"Dauerhafte SMTP-Ablehnung {(int)ex.StatusCode}."; }
-            catch (Exception ex) when (ex is SmtpException or TimeoutException or System.IO.IOException) { job.Status = "Unclear"; job.LastError = "SMTP-Annahme unklar. Vor erneutem Versand Mailpit anhand Auftrags-ID prüfen."; }
+            catch (Exception ex) when (ex is SmtpException or TimeoutException or System.IO.IOException) { job.Status = "Unclear"; job.LastError = "SMTP-Annahme unklar. Vor erneutem Versand SMTP-Protokoll anhand Auftrags-ID prüfen."; }
             job.LeaseUntil = null; job.Version++; Audit(db, job, "Erinnerung." + job.Status); await db.SaveChangesAsync();
         }
         return sent;
@@ -161,7 +161,7 @@ public static class Reminders
             Admin(c); await Sites(db, c, customerId);
             var setting = await db.ReminderSettings.AsNoTracking().SingleOrDefaultAsync(s => s.CustomerId == customerId) ?? new ReminderSetting { CustomerId = customerId };
             var recipients = await db.Users.Where(u => u.IsActive && u.Role != Roles.Reader && u.Memberships.Any(m => m.CustomerId == customerId)).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync();
-            var jobs = await db.ReminderDispatches.AsNoTracking().Where(j => j.CustomerId == customerId).OrderByDescending(j => j.CreatedAt).Take(100).ToListAsync(); return Results.Ok(new { setting, recipients, jobs, transport = "Mailpit (lokal)", workerEnabled = c.RequestServices.GetRequiredService<IConfiguration>().GetValue("Reminders:WorkerEnabled", true) });
+            var jobs = await db.ReminderDispatches.AsNoTracking().Where(j => j.CustomerId == customerId).OrderByDescending(j => j.CreatedAt).Take(100).ToListAsync(); return Results.Ok(new { setting, recipients, jobs, transport = Nas.Enabled(c.RequestServices.GetRequiredService<IConfiguration>()) ? "SMTP mit STARTTLS" : "Mailpit (lokal)", workerEnabled = c.RequestServices.GetRequiredService<IConfiguration>().GetValue("Reminders:WorkerEnabled", true) });
         });
         g.MapPut("/", async (Guid customerId, ReminderSetting input, AppDbContext db, HttpContext c) =>
         {
