@@ -101,6 +101,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : DbCo
         ConfigureReports(b);
         ConfigureV08(b);
         ConfigureIntakes(b);
+        ConfigureImprovements(b);
         b.Entity<AppUser>().HasIndex(x => x.NormalizedEmail).IsUnique();
         b.Entity<AppUser>().Property(x => x.Email).HasMaxLength(254);
         b.Entity<AppUser>().Property(x => x.NormalizedEmail).HasMaxLength(254);

@@ -81,11 +81,39 @@ class ApiIntegration(unittest.TestCase):
         self.assertEqual(status, 201, user)
         return email, user['id']
 
+    def test_improvement_revision_scope_and_evidence(self):
+        path = '/api/improvements/' + self.a['id']
+        self.assertEqual(self.user_a.req(path)[0], 403)
+        index = self.admin.req(path)[1]
+        key = '/' + str(uuid.uuid4())
+        fields = dict(title='Druckluft', site=index['sites'][0]['id'], state='Entwurf')
+        def save(version):
+            return self.admin.req(path + key, 'POST', dict(revision=version, fields=fields))[0]
+        self.assertEqual(save(0), 200)
+        self.assertEqual(save(0), 409)
+        self.assertEqual(self.admin.req('/api/improvements/'+self.b['id']+key+'/1')[0], 404)
+        fields.update(state='Bewertet', result='Belegt')
+        self.assertEqual(save(1), 400)
+        fields.update(point='Kompressor', source='Zähler', solution='Zeitplan', target='40000',
+                      owner='Team', due='2025-01-02', approval='Leitung', done='2025-01-02',
+                      evidence='Protokoll', basis='Gleiche Auslastung', start='2025-01-01',
+                      end='2025-01-01', to='2025-01-03', reference='1000', actual='1050',
+                      review='Schichten verglichen', decision='Beibehalten')
+        fields['from']='2025-01-03'
+        self.assertEqual(save(1), 400)
+        fields['actual']='950'
+        fields['csv']='2025-01-03T00:00+01:00;500;6\n2025-01-03T00:30+01:00;450;6'
+        self.assertEqual(save(1), 400)
+        fields['csv']='2025-01-03T00:00+01:00;950;6'
+        self.assertEqual(save(1), 200)
+        self.assertEqual(json.loads(self.admin.req(path+key+'/1')[1]['payload'])['state'],'Entwurf')
+        self.assertEqual(next(x for x in self.admin.req(path)[1]['items'] if x['id']==key[1:])['revision'],2)
+
     def test_01_password_gate(self):
         self.assertFalse(self.admin.req('/api/auth/me')[1]['mustChangePassword'])
 
     def test_02_database_health(self):
-        self.assertEqual(Client().req('/api/health'), (200, {'status': 'ok', 'phase': 9, 'version': '0.9.0'}))
+        self.assertEqual(Client().req('/api/health'), (200, {'status': 'ok', 'phase': 10, 'version': '1.0.0'}))
 
     def test_03_anonymous_denied(self):
         self.assertEqual(Client().req('/api/customers/')[0], 401)

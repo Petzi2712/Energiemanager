@@ -57,3 +57,13 @@ button.danger:hover{background:#fff0ed}
 .intake summary{cursor:pointer;font-weight:600}
 .intake button{white-space:normal;max-width:100%}
 .intake .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+
+dialog:has(.improvement){width:min(920px,96vw)}
+.improvement fieldset{margin:0;padding:0;border:0;min-width:0}
+.improvement .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.improvement .form-grid>*,.improvement input{min-width:0;max-width:100%}
+.measure-tools,.measure-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.measure-tools select{width:auto;max-width:100%}
+.measure-tools [aria-current]{border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+.measure-row{width:100%;justify-content:space-between;padding:16px;text-align:left;overflow-wrap:anywhere}
+.improvement summary{cursor:pointer;font-weight:600}

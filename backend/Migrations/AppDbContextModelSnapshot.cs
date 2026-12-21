@@ -331,6 +331,33 @@ namespace Energy.Api.Migrations
                     b.ToTable("GeneratedReports");
                 });
 
+            modelBuilder.Entity("Energy.Improvement", b =>
+                {
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Editor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("Saved")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CustomerId", "Id", "Revision");
+
+                    b.ToTable("Improvements");
+                });
+
             modelBuilder.Entity("Energy.Intake", b =>
                 {
                     b.Property<Guid>("CustomerId")
@@ -1433,6 +1460,15 @@ namespace Energy.Api.Migrations
                         .WithMany()
                         .HasForeignKey("DefinitionId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Energy.Improvement", b =>
+                {
+                    b.HasOne("Energy.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

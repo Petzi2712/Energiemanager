@@ -109,7 +109,7 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
     }
     return await next(context);
 });
-api.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", phase = 9, version = "0.9.0" }) : Results.StatusCode(503));
+api.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", phase = 10, version = "1.0.0" }) : Results.StatusCode(503));
 api.MapGet("/auth/csrf", (HttpContext c, IAntiforgery a) => Results.Ok(new { token = a.GetAndStoreTokens(c).RequestToken }));
 api.MapGet("/operations", async (AppDbContext db, HttpContext c, IPrivateFileStore store) =>
 {
@@ -124,6 +124,7 @@ api.MapGet("/profile", () => new { pilot = Pilot.Enabled(app.Configuration) });
 AuthEndpoints.Map(api);
 CustomerEndpoints.Map(api);
 IntakeEndpoints.Map(api);
+ImprovementEndpoints.Map(api);
 UserEndpoints.Map(api);
 TechnicalEndpoints.Map(api);
 MeterEndpoints.Map(api);
