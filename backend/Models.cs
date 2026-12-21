@@ -32,6 +32,7 @@ public class AppUser
 
 public class Customer
 {
+    public DateTimeOffset? DeletedAt { get; set; }
     public string Access { get; set; } = "Bestandszugang";
     public Guid? CreationKey { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -107,6 +108,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : DbCo
         b.Entity<AppUser>().Property(x => x.NormalizedEmail).HasMaxLength(254);
         b.Entity<AppUser>().Property(x => x.Name).HasMaxLength(160);
         b.Entity<AppUser>().Property(x => x.SessionVersion).IsConcurrencyToken();
+        b.Entity<Customer>().HasQueryFilter(x => x.DeletedAt == null);
         b.Entity<Customer>().HasIndex(x => x.Number).IsUnique();
         b.Entity<Customer>().Property(x => x.Number).HasMaxLength(40);
         b.Entity<Customer>().Property(x => x.Name).HasMaxLength(200);

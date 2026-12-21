@@ -24,12 +24,20 @@ export function fieldHelp(
     ],
     [/passwort/, "Das persönliche Passwort dieses Zugangs eingeben."],
     [
-      /id messstelle/,
-      "Eindeutige ID innerhalb des Kunden, z. B. STROM-HALLE-01. Bestehende Zuordnungen bleiben an dieser Messstelle.",
+      /id messstelle|messstellen-id/,
+      "Die Software vergibt eine feste Nummer je Kunde. Sie bleibt beim Austausch des Zählers erhalten.",
+    ],
+    [/zählernummer|seriennummer/, "Die aufgedruckte Nummer des Geräts übernehmen. Sie ändert sich beim Gerätetausch."],
+    [/kundennummer.*optional/, "Eigene Kundennummer eintragen oder für die automatische Vergabe leer lassen."],
+    [/standortnummer|gebäudenummer/, "Eigene Kennung verwenden oder für die automatische Vergabe leer lassen."],
+    [/1\.8\.0/, "Gesamten Stand des Registers 1.8.0 für den Strombezug aus dem Netz übernehmen."],
+    [/2\.8\.0/, "Gesamten Stand des Registers 2.8.0 für die Abgabe ins Netz übernehmen. Bei einem Stand von null die Zahl 0 eingeben."],
+    [
+      /messrichtung|flussrichtung/, "Bezug für Verbrauch, Einspeisung für Abgabe oder Zweirichtungszähler für beide Zählwerke wählen.",
     ],
     [
       /^id\b|neue id|fahrzeug-id|nummer/,
-      "Eindeutige Kennung innerhalb des Kunden, z. B. HALLE-01. Maximal 60 Zeichen für Kataster- und Messstellen-IDs.",
+      "Eindeutige Kennung innerhalb des Kunden, z. B. HALLE-01. Verwenden Sie eine kurze, eindeutige Bezeichnung.",
     ],
     [
       /einsparung|einsparannahme/,

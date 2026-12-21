@@ -82,6 +82,7 @@ export type Device = {
   meterType: string;
 };
 export type Installation = {
+  bidirectional: boolean;
   id: string;
   pointId: string;
   deviceId: string;
@@ -93,6 +94,7 @@ export type Installation = {
   validTo: string | null;
 };
 export type Reading = {
+  exportValue: number | null;
   id: string;
   installationId: string;
   at: string;
@@ -124,7 +126,11 @@ export type Detail = {
   assignments: Assignment[];
   installations: Installation[];
   devices: Device[];
-  readings: { reading: Reading; consumption: number | null }[];
+  readings: {
+    reading: Reading;
+    exportConsumption: number | null;
+    consumption: number | null;
+  }[];
   revisions: {
     id: string;
     readingId: string;
@@ -143,36 +149,36 @@ export type Detail = {
   paging: { page: number; pageSize: number; total: number; totalPages: number };
 };
 export const kinds: Record<string, string> = {
-  Site: 'Standort',
-  Building: 'Gebäude',
-  Area: 'Bereich / Anlage',
-  Distribution: 'Verteilung',
-  ConsumerGroup: 'Verbrauchergruppe',
-  ConsumerAsset: 'Hardware / Verbraucher / Erzeuger',
+  Site: "Standort",
+  Building: "Gebäude",
+  Area: "Bereich / Anlage",
+  Distribution: "Verteilung",
+  ConsumerGroup: "Verbrauchergruppe",
+  ConsumerAsset: "Hardware / Verbraucher / Erzeuger",
 };
 export const media: Record<string, string> = {
-  Electricity: 'Strom',
-  Water: 'Wasser',
-  Gas: 'Erdgas',
-  Heat: 'Wärme',
-  Cooling: 'Kälte',
+  Electricity: "Strom",
+  Water: "Wasser",
+  Gas: "Erdgas",
+  Heat: "Wärme",
+  Cooling: "Kälte",
 };
 export const units: Record<string, string[]> = {
-  Electricity: ['kWh', 'MWh'],
-  Water: ['m³'],
-  Gas: ['m³', 'kWh'],
-  Heat: ['kWh', 'MWh'],
-  Cooling: ['kWh', 'MWh'],
+  Electricity: ["kWh", "MWh"],
+  Water: ["m³"],
+  Gas: ["m³", "kWh"],
+  Heat: ["kWh", "MWh"],
+  Cooling: ["kWh", "MWh"],
 };
 export const events = [
-  '',
-  'Wartung',
-  'Reparatur',
-  'Produktionsstillstand',
-  'Außergewöhnlicher Verbrauch',
-  'Betriebsurlaub',
-  'Technische Störung',
-  'Sonstiges Ereignis',
+  "",
+  "Wartung",
+  "Reparatur",
+  "Produktionsstillstand",
+  "Außergewöhnlicher Verbrauch",
+  "Betriebsurlaub",
+  "Technische Störung",
+  "Sonstiges Ereignis",
 ];
 export function localInput(date = new Date()) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -181,41 +187,41 @@ export function localInput(date = new Date()) {
 }
 export const num = (value: number | null | undefined) =>
   value == null
-    ? '–'
-    : new Intl.NumberFormat('de-DE', { maximumFractionDigits: 6 }).format(
+    ? "–"
+    : new Intl.NumberFormat("de-DE", { maximumFractionDigits: 6 }).format(
         value,
       );
-export const emptyNode: Omit<Node, 'id' | 'customerId'> = {
+export const emptyNode: Omit<Node, "id" | "customerId"> = {
   parentId: null,
-  kind: 'Site',
-  number: '',
-  name: '',
-  address: '',
-  contact: '',
-  usage: '',
-  operatingHours: '',
-  workingDays: '',
-  shiftModel: '',
-  productionHours: '',
+  kind: "Site",
+  number: "",
+  name: "",
+  address: "",
+  contact: "",
+  usage: "",
+  operatingHours: "",
+  workingDays: "",
+  shiftModel: "",
+  productionHours: "",
   usableArea: null,
   heatedArea: null,
   year: null,
-  heating: '',
-  cooling: '',
-  lighting: '',
-  energySources: '',
-  supplySystems: '',
-  timeZone: 'Europe/Berlin',
-  assetType: '',
-  assetRole: 'Consumption',
+  heating: "",
+  cooling: "",
+  lighting: "",
+  energySources: "",
+  supplySystems: "",
+  timeZone: "Europe/Berlin",
+  assetType: "",
+  assetRole: "Consumption",
   annualEnergyValue: null,
   savingsPercent: 0,
   measureImplemented: false,
   measureNotes: "",
-  annualEnergyUnit: 'kWh',
-  annualEnergyMedium: 'Electricity',
-  manufacturer: '',
-  model: '',
+  annualEnergyUnit: "kWh",
+  annualEnergyMedium: "Electricity",
+  manufacturer: "",
+  model: "",
   quantity: 1,
   ratedPowerW: 0,
   systemPowerW: null,
@@ -223,7 +229,7 @@ export const emptyNode: Omit<Node, 'id' | 'customerId'> = {
   operatingDays: 0,
   loadFactor: 1,
   measuringPointId: null,
-  notes: '',
+  notes: "",
   customFields: {},
   isActive: true,
   version: 1,

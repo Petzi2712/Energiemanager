@@ -201,6 +201,9 @@ namespace Energy.Api.Migrations
                     b.Property<Guid?>("CreationKey")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
@@ -635,6 +638,9 @@ namespace Energy.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Bidirectional")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Decimals")
                         .HasColumnType("integer");
 
@@ -697,6 +703,10 @@ namespace Energy.Api.Migrations
                     b.Property<string>("Event")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<decimal?>("ExportValue")
+                        .HasPrecision(24, 6)
+                        .HasColumnType("numeric(24,6)");
 
                     b.Property<Guid>("InstallationId")
                         .HasColumnType("uuid");

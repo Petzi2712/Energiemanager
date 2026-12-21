@@ -86,9 +86,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('navigation').getByRole('button', { name: 'Zähleranlagenbaum', exact: true }).click();
     await page.getByRole('button', { name: '+ Messstelle anlegen', exact: true }).click();
     await page.getByLabel('Zuordnung im Anlagenkataster', { exact: true }).selectOption({ label: 'Hardware / Verbraucher / Erzeuger · UI Beleuchtung ' + suffix });
-    await page
-      .getByLabel('ID Messstelle *', { exact: true })
-      .fill('UI-M-' + suffix);
+    await expect(page.getByLabel('Messstellen-ID', {exact:true})).toHaveValue('Wird automatisch vergeben');
     await page
       .getByLabel('Messstellenbezeichnung *', { exact: true })
       .fill('UI Stromzähler ' + suffix);

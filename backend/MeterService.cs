@@ -54,8 +54,15 @@ public static class MeterService
         Require(value is >= 0 and <= 1000000000000000m && decimal.Round(value, i.Decimals) == value && (i.RegisterLimit == null || value < i.RegisterLimit), "Zählerstand außerhalb des Wertebereichs oder zu viele Nachkommastellen.");
         Require(value % i.Resolution == 0, "Der Zählerstand passt nicht zur konfigurierten Zählerauflösung.");
     }
+    public static void CheckRegisters(MeterInstallation installation, decimal? primary, decimal? export)
+    {
+        Require(export.HasValue == (installation.Bidirectional && primary.HasValue),
+            installation.Bidirectional ? "Bezug (1.8.0) und Einspeisung (2.8.0) gemeinsam eingeben. Für Zweirichtungszähler bitte die manuelle Ablesung verwenden." : "Dieses Gerät hat kein zweites Zählwerk.");
+        if (export.HasValue) Value(export.Value, installation);
+    }
     public static async Task<string> ValidateReading(AppDbContext db, MeasuringPoint p, MeterInstallation i, ReadingInput input, Guid? exclude = null, IReadOnlyList<MeterReading>? source = null)
     {
+        CheckRegisters(i, input.Value, input.ExportValue);
         Value(input.Value, i);
         var at = input.At.ToUniversalTime();
         Require(at <= DateTimeOffset.UtcNow.AddMinutes(5) && at >= i.ValidFrom && (i.ValidTo == null || at <= i.ValidTo), "Der Ablesezeitpunkt liegt außerhalb der Geräteperiode oder in der Zukunft.");
@@ -63,6 +70,8 @@ public static class MeterService
         Require(source == null ? !await db.Readings.AnyAsync(x => x.InstallationId == i.Id && x.At == at && x.Id != exclude) : !source.Any(x => x.InstallationId == i.Id && x.At == at && x.Id != exclude), "Zu diesem Zeitpunkt existiert bereits ein Zählerstand.", 409);
         var rows = source == null ? await db.Readings.Where(x => x.InstallationId == i.Id && x.Id != exclude).OrderBy(x => x.At).ToListAsync() : source.Where(x => x.InstallationId == i.Id && x.Id != exclude).OrderBy(x => x.At).ToList();
         var previous = rows.LastOrDefault(x => x.At < at); var following = rows.FirstOrDefault(x => x.At > at);
+        if (i.Bidirectional)
+            Require(!(previous?.ExportValue > input.ExportValue || following?.ExportValue < input.ExportValue), "Einspeisung (2.8.0) passt nicht zu den benachbarten Ablesungen. Bitte Stand und Datum prüfen.");
         var candidate = new MeterReading { At = at, Value = input.Value, IsRollover = input.IsRollover };
         var warnings = new List<string>();
         if (input.IsRollover)
@@ -82,7 +91,7 @@ public static class MeterService
         return warnings.Count > 0 ? "Auffällig" : "Gültig";
     }
     public static MeterReading Reading(Guid pointId, Guid installationId, ReadingInput input, Guid userId, string status = "Gültig") => new()
-    { Source = "Manual", PointId = pointId, InstallationId = installationId, At = input.At.ToUniversalTime(), Value = input.Value, Comment = input.Comment, Event = input.Event, Reason = input.Reason, IsRollover = input.IsRollover, CreatedBy = userId, Status = status };
+    { Source = "Manual", PointId = pointId, InstallationId = installationId, At = input.At.ToUniversalTime(), Value = input.Value, ExportValue = input.ExportValue, Comment = input.Comment, Event = input.Event, Reason = input.Reason, IsRollover = input.IsRollover, CreatedBy = userId, Status = status };
 
     public static async Task<decimal?> Consumption(AppDbContext db, Guid pointId, DateTimeOffset from, DateTimeOffset to)
     {

@@ -4,6 +4,7 @@ import { api, download, type Customer, type User } from "./api";
 import { Dialog, Field, ErrorBox } from "./ui";
 import {
   emptyNode,
+  localInput,
   media,
   units,
   type Tree,
@@ -136,6 +137,9 @@ export function IntakeDialog(props: Props) {
             setCustomer(
               await api<Customer>("/customers/", "POST", {
                 ...identity,
+                number:
+                  identity.number.trim() ||
+                  "K-" + key.slice(0, 8).toUpperCase(),
                 creationKey: key,
               }),
             );
@@ -152,7 +156,7 @@ export function IntakeDialog(props: Props) {
               key={k}
               label={
                 [
-                  "Kundennummer *",
+                  "Kundennummer (optional)",
                   "Firmenname *",
                   "Ansprechpartner",
                   "Anschrift",
@@ -160,7 +164,8 @@ export function IntakeDialog(props: Props) {
               }
             >
               <input
-                required={j < 2}
+                required={j === 1}
+                placeholder={j === 0 ? "Automatisch, falls leer" : undefined}
                 maxLength={[40, 200, 160, 500][j]}
                 autoComplete={
                   enabled
@@ -216,6 +221,7 @@ function ReadingStep({
       )}
       <ReadingForm
         point={view}
+        installations={q.data?.installations}
         installation={view.installation}
         onSaved={update}
       />
@@ -426,7 +432,13 @@ function Interview({
         <select
           value={a[k] || ""}
           onChange={(e) =>
-            change({ [k]: e.target.value, ...(reset ? { [reset]: "" } : {}) })
+            change({
+              [k]: e.target.value,
+              ...(["meterMedium", "meterUnit"].includes(k)
+                ? { direction: "", parent: "", feed: "" }
+                : {}),
+              ...(reset ? { [reset]: "" } : {}),
+            })
           }
         >
           <option value="">Bitte wählen</option>
@@ -441,6 +453,14 @@ function Interview({
   );
   const num = (k: string, label: string) => field(k, label, "number");
   const need = (keys: string) => {
+    const first = keys.split(" ").find((k) => !a[k]?.trim());
+    if (first) {
+      const el = document.getElementById("intake-" + first);
+      el?.closest("details")?.setAttribute("open", "");
+      el?.querySelector<HTMLElement>("input,select")?.focus();
+      const label = el?.querySelector("label")?.textContent;
+      if (label) throw Error("Bitte ergänzen Sie „" + label + "“.");
+    }
     if (keys.split(" ").some((k) => !a[k]?.trim()))
       throw Error(
         "Bitte die Angaben in diesem Abschnitt vervollständigen. Unbekannte Werte können als Entwurf stehen bleiben.",
@@ -471,9 +491,9 @@ function Interview({
         building = kind === "Building";
       need(
         site
-          ? "siteName siteNo zone"
+          ? "siteName zone"
           : building
-            ? "site buildingNo buildingName"
+            ? "site buildingName"
             : "building assetNo assetName category source",
       );
       if (
@@ -519,7 +539,9 @@ function Interview({
           ...emptyNode,
           intakeKey: await reserve(prefix + "Key"),
           kind,
-          number: a[prefix + "No"],
+          number:
+            a[prefix + "No"] ||
+            (site ? "ST-" : "GE-") + crypto.randomUUID().slice(0, 8),
           name: a[prefix + "Name"],
           ...values,
         },
@@ -541,7 +563,7 @@ function Interview({
     run(async () => {
       await save(a, step);
       const keys =
-        "location pointNo pointName meterMedium meterUnit direction serial factor resolution decimals start interval";
+        "location pointName meterMedium meterUnit direction serial factor resolution decimals start interval";
       need(keys);
       if (
         !confirm(
@@ -551,13 +573,15 @@ function Interview({
         return;
       await api("/meters/?customerId=" + id, "POST", {
         intakeKey: await reserve("meterKey"),
-        number: a.pointNo,
+        number: "AUTO",
         name: a.pointName,
         nodeId: a.location,
         parentPointId: a.parent || null,
         medium: a.meterMedium,
         unit: a.meterUnit,
-        direction: a.direction,
+        direction: a.direction === "Both" ? "Import" : a.direction,
+        bidirectional: a.direction === "Both",
+        initialExportValue: a.direction === "Both" && a.feed ? +a.feed : null,
         at: new Date(a.start).toISOString(),
         initialValue: a.initial ? +a.initial : null,
         quantity: a.meterUnit === "m³" ? "Volumen" : "Energie",
@@ -570,7 +594,7 @@ function Interview({
           resolution: +a.resolution,
         },
       });
-      await applied(keys + " meterKey parent initial history");
+      await applied(keys + " pointNo meterKey parent initial feed history");
     });
   const billKeys =
     "supplier reference medium unit amount from to net gross currency verified document invoiceId revision";
@@ -700,8 +724,23 @@ function Interview({
                   ))}
                   <details open={!nodes.length}>
                     <summary>Standort anlegen</summary>
+                    {enabled && (
+                      <button
+                        onClick={() =>
+                          change({
+                            siteName: a.siteName || customer.name,
+                            address: a.address || customer.address,
+                            zone:
+                              a.zone ||
+                              Intl.DateTimeFormat().resolvedOptions().timeZone,
+                          })
+                        }
+                      >
+                        Firmenanschrift und lokale Zeitzone übernehmen
+                      </button>
+                    )}
                     <div className="form-grid">
-                      {field("siteNo", "Standort-ID")}
+                      {field("siteNo", "Standortnummer (optional)")}
                       {field("siteName", "Standortname", "text", [
                         customer.name,
                       ])}
@@ -726,7 +765,7 @@ function Interview({
                       </p>
                       <div className="form-grid">
                         {siteSelect}
-                        {field("buildingNo", "Gebäude-ID")}
+                        {field("buildingNo", "Gebäudenummer (optional)")}
                         {field("buildingName", "Gebäudename")}
                         {field(
                           "usage",
@@ -820,8 +859,41 @@ function Interview({
                   <h3>Was wird wo gemessen?</h3>
                   <details open>
                     <summary>1 · Zweck und Ort im Kataster</summary>
-                    {field("pointNo", "Messstellen-ID")}
-                    {field("pointName", "Messzweck")}
+                    <p className="subtle">
+                      Die Messstellen-ID wird automatisch vergeben. Die
+                      Zählernummer steht auf dem Gerät.
+                    </p>
+                    {enabled && (
+                      <button
+                        onClick={() =>
+                          change({
+                            location:
+                              a.location ||
+                              a.site ||
+                              nodes.find((n) => n.kind === "Site")?.id ||
+                              "",
+                            meterMedium: "Electricity",
+                            meterUnit: "kWh",
+                            direction: "Import",
+                            interval: "30",
+                            factor: "1",
+                            decimals: "0",
+                            resolution: "1",
+                            start: a.start || localInput(),
+                            parent: "",
+                            feed: "",
+                          })
+                        }
+                      >
+                        Standard übernehmen · Strom, Bezug, ganze kWh, Faktor 1,
+                        alle 30 Tage
+                      </button>
+                    )}
+                    {field(
+                      "pointName",
+                      "Was wird gemessen? Zum Beispiel Waschhalle",
+                    )}
+                    {field("serial", "Zählernummer auf dem Gerät")}
                     {select("location", "Einbauort", options())}
                   </details>
                   <details>
@@ -830,7 +902,22 @@ function Interview({
                       "parent",
                       "Übergeordneter Zähler (leer für Hauptzähler)",
                       Object.fromEntries(
-                        points.map((p) => [p.point.id, p.point.name]),
+                        points
+                          .filter(
+                            (p) =>
+                              p.point.isActive &&
+                              (!a.meterMedium ||
+                                a.meterMedium === p.point.medium) &&
+                              (!a.direction ||
+                                p.point.direction ===
+                                  (a.direction === "Both"
+                                    ? "Import"
+                                    : a.direction)),
+                          )
+                          .map((p) => [
+                            p.point.id,
+                            p.point.name + " · " + p.point.number,
+                          ]),
                       ),
                     )}
                     {select("meterMedium", "Medium", media, "meterUnit")}
@@ -842,12 +929,16 @@ function Interview({
                     {select("direction", "Flussrichtung", {
                       Import: "Bezug",
                       Export: "Einspeisung",
+                      ...(a.meterMedium === "Electricity" &&
+                      a.meterUnit === "kWh"
+                        ? { Both: "Zweirichtungszähler" }
+                        : {}),
                     })}
                     {num("interval", "Ableseintervall (Tage)")}
                   </details>
                   <details>
                     <summary>3 · Gerät und Faktor</summary>
-                    {field("serial", "Seriennummer")}
+
                     {num("factor", "Faktor")}
                     {num("decimals", "Nachkommastellen")}
                     {num("resolution", "Auflösung")}
@@ -867,7 +958,14 @@ function Interview({
                       "Erfassungsbeginn (Browser-Ortszeit)",
                       "datetime-local",
                     )}
-                    {num("initial", "Anfangsstand")}
+                    {num(
+                      "initial",
+                      a.direction === "Both"
+                        ? "Bezug 1.8.0 (kWh)"
+                        : "Anfangsstand",
+                    )}
+                    {a.direction === "Both" &&
+                      num("feed", "Einspeisung 2.8.0 (kWh)")}
                     <p>
                       Verbrauch ab einer zweiten geeigneten Ablesung
                       berechenbar.
@@ -879,6 +977,9 @@ function Interview({
                       <p>
                         {p.point.name} · Stand{" "}
                         {p.latestReading?.value ?? "unbekannt"} {p.point.unit}
+                        {p.latestReading?.exportValue != null && (
+                          <> · Einspeisung {p.latestReading.exportValue} kWh</>
+                        )}
                       </p>
                       <button
                         onClick={() =>
@@ -886,7 +987,10 @@ function Interview({
                             location: p.assignment.nodeId,
                             meterMedium: p.point.medium,
                             meterUnit: p.point.unit,
-                            direction: p.point.direction,
+                            direction: p.installation?.bidirectional
+                              ? "Both"
+                              : p.point.direction,
+                            feed: "",
                             interval: String(p.point.readingIntervalDays),
                             meterKey: "",
                             history: "",

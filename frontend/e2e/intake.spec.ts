@@ -26,7 +26,7 @@ for (const width of [1440, 390])
     const number = "GUIDE-" + Date.now();
     const label = (name: string) => page.getByLabel(name, { exact: true });
     await label("Autovervollständigung").uncheck();
-    await label("Kundennummer *").fill(number);
+    await label("Kundennummer (optional)").fill(number);
     await label("Firmenname *").fill(number);
     await button("Kunde bestätigen und weiter");
     const input = (key: string) => page.locator("#intake-" + key + " input");
@@ -72,7 +72,7 @@ for (const width of [1440, 390])
     await button("Beleg speichern");
     await expect(page.getByText(/R-1 · v1/)).toBeVisible();
     await next();
-    await fill({ pointNo: "P1", pointName: "Bezug" });
+    await fill({ pointName: "Bezug" });
     for (const title of [
       "2 · Messkonzept",
       "3 · Gerät und Faktor",

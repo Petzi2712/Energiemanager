@@ -357,7 +357,7 @@ export function PointForm({
   onSaved: (id: string) => Promise<void>;
 }) {
   const [form, setForm] = useState({
-    number: view?.point.number || "",
+    number: view?.point.number || "AUTO",
     name: view?.point.name || "",
     nodeId: view?.assignment.nodeId || nodeId || tree.nodes[0]?.node.id || "",
     parentPointId: view?.assignment.parentPointId || null,
@@ -365,7 +365,9 @@ export function PointForm({
     medium: view?.point.medium || "Electricity",
     unit: view?.point.unit || "kWh",
     quantity: view?.point.quantity || "Energie",
-    direction: view?.point.direction || "Import",
+    direction: view?.installation?.bidirectional
+      ? "Both"
+      : view?.point.direction || "Import",
     readingIntervalDays: view?.point.readingIntervalDays || 30,
     maxDailyConsumption: view?.point.maxDailyConsumption ?? null,
     supplier: view?.point.supplier || "",
@@ -384,6 +386,7 @@ export function PointForm({
     resolution: view?.installation.resolution ?? 1,
     registerLimit: view?.installation.registerLimit ?? null,
   });
+  const [feed, setFeed] = useState("");
   const [initial, setInitial] = useState("");
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -408,6 +411,14 @@ export function PointForm({
                 ...form,
                 at: new Date(form.at).toISOString(),
                 device,
+                editDevice: !!view,
+                bidirectional: form.direction === "Both",
+                direction:
+                  form.direction === "Both" ? "Import" : form.direction,
+                initialExportValue:
+                  form.direction === "Both" && feed !== ""
+                    ? Number(feed)
+                    : null,
                 initialValue: initial === "" ? null : Number(initial),
               },
             );
@@ -420,15 +431,19 @@ export function PointForm({
         }}
       >
         <div className="form-grid">
-          <Field label="ID Messstelle *">
+          <Field
+            label="Messstellen-ID"
+            help="Feste Kennung der Messstelle. Sie bleibt auch bei einem Gerätetausch gleich."
+          >
             <input
-              required
-              maxLength={60}
-              value={form.number}
-              onChange={(e) => setForm({ ...form, number: e.target.value })}
+              readOnly
+              value={view ? form.number : "Wird automatisch vergeben"}
             />
           </Field>
-          <Field label="Messstellenbezeichnung *">
+          <Field
+            label="Messstellenbezeichnung *"
+            help="Was misst der Zähler? Zum Beispiel Netzanschluss oder Waschhalle."
+          >
             <input
               required
               maxLength={200}
@@ -453,12 +468,14 @@ export function PointForm({
           </Field>
           <Field label="Medium">
             <select
-              disabled={!!view}
+              disabled={!!view?.latestReading}
               value={form.medium}
               onChange={(e) =>
                 setForm({
                   ...form,
                   medium: e.target.value,
+                  direction: "Import",
+                  parentPointId: null,
                   unit: units[e.target.value][0],
                   quantity:
                     units[e.target.value][0] === "m³" ? "Volumen" : "Energie",
@@ -474,12 +491,14 @@ export function PointForm({
           </Field>
           <Field label="Einheit">
             <select
-              disabled={!!view}
+              disabled={!!view?.latestReading}
               value={form.unit}
               onChange={(e) =>
                 setForm({
                   ...form,
                   unit: e.target.value,
+                  direction: "Import",
+                  parentPointId: null,
                   quantity: e.target.value === "m³" ? "Volumen" : "Energie",
                 })
               }
@@ -491,12 +510,17 @@ export function PointForm({
           </Field>
           <Field label="Messrichtung">
             <select
-              disabled={!!view}
+              disabled={!!view?.latestReading}
               value={form.direction}
               onChange={(e) => setForm({ ...form, direction: e.target.value })}
             >
               <option value="Import">Bezug / Verbrauch</option>
               <option value="Export">Einspeisung</option>
+              {form.medium === "Electricity" && form.unit === "kWh" && (
+                <option value="Both">
+                  Zweirichtungszähler · Bezug und Einspeisung
+                </option>
+              )}
             </select>
           </Field>
           <Field label="Übergeordnete Messstelle">
@@ -514,7 +538,8 @@ export function PointForm({
                     x.point.id !== view?.point.id &&
                     x.point.medium === form.medium &&
                     x.point.unit === form.unit &&
-                    x.point.direction === form.direction,
+                    x.point.direction ===
+                      (form.direction === "Both" ? "Import" : form.direction),
                 )
                 .map((p) => (
                   <option key={p.point.id} value={p.point.id}>
@@ -530,53 +555,58 @@ export function PointForm({
               onChange={(e) => setForm({ ...form, quantity: e.target.value })}
             />
           </Field>
-          <Field label="Ableseintervall (Tage)">
-            <input
-              type="number"
-              required
-              min="1"
-              max="3660"
-              value={form.readingIntervalDays}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  readingIntervalDays: Number(e.target.value),
-                })
-              }
-            />
-          </Field>
-          <Field label={`Tagesgrenze (${form.unit}/Tag, optional)`}>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={form.maxDailyConsumption ?? ""}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  maxDailyConsumption:
-                    e.target.value === "" ? null : Number(e.target.value),
-                })
-              }
-            />
-          </Field>
-          <Field label="Versorger">
-            <input
-              maxLength={200}
-              value={form.supplier}
-              onChange={(e) => setForm({ ...form, supplier: e.target.value })}
-            />
-          </Field>
-          <Field label="Tarifreferenz">
-            <input
-              maxLength={200}
-              value={form.tariffReference}
-              onChange={(e) =>
-                setForm({ ...form, tariffReference: e.target.value })
-              }
-            />
-          </Field>
         </div>
+        <details>
+          <summary>Weitere Angaben zu Ablesung und Vertrag</summary>
+          <div className="form-grid">
+            <Field label="Ableseintervall (Tage)">
+              <input
+                type="number"
+                required
+                min="1"
+                max="3660"
+                value={form.readingIntervalDays}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    readingIntervalDays: Number(e.target.value),
+                  })
+                }
+              />
+            </Field>
+            <Field label={`Tagesgrenze (${form.unit}/Tag, optional)`}>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={form.maxDailyConsumption ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    maxDailyConsumption:
+                      e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              />
+            </Field>
+            <Field label="Versorger">
+              <input
+                maxLength={200}
+                value={form.supplier}
+                onChange={(e) => setForm({ ...form, supplier: e.target.value })}
+              />
+            </Field>
+            <Field label="Tarifreferenz">
+              <input
+                maxLength={200}
+                value={form.tariffReference}
+                onChange={(e) =>
+                  setForm({ ...form, tariffReference: e.target.value })
+                }
+              />
+            </Field>
+          </div>
+        </details>
         {!view && (
           <>
             <h3>Physisches Zählergerät</h3>
@@ -591,22 +621,55 @@ export function PointForm({
                   onChange={(e) => setForm({ ...form, at: e.target.value })}
                 />
               </Field>
-              <Field label={`Anfangsstand (${form.unit}, optional)`}>
+              <Field
+                label={
+                  form.direction === "Both"
+                    ? "Bezug 1.8.0 (kWh)"
+                    : `Anfangsstand (${form.unit}, optional)`
+                }
+              >
                 <input
                   type="number"
                   min="0"
                   step="any"
+                  required={form.direction === "Both" && feed !== ""}
                   value={initial}
                   onChange={(e) => setInitial(e.target.value)}
                 />
               </Field>
+              {form.direction === "Both" && (
+                <Field label="Einspeisung 2.8.0 (kWh)">
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    required={initial !== ""}
+                    value={feed}
+                    onChange={(e) => setFeed(e.target.value)}
+                  />
+                </Field>
+              )}
             </div>
           </>
         )}
         {view && (
+          <details>
+            <summary>Gerätedaten korrigieren</summary>
+            <p>
+              Korrigieren Sie hier nur Angaben zum selben Gerät. Messparameter
+              bleiben nach der ersten Ablesung geschützt.
+            </p>
+            <DeviceFields
+              value={device}
+              onChange={setDevice}
+              lockParameters={!!view.latestReading}
+            />
+          </details>
+        )}
+        {view && (
           <p className="subtle">
-            Gerätewerte ändern sich über „Zählertausch“, Anlagenzuordnungen über
-            „Zuordnung ändern“. Historische Werte bleiben erhalten.
+            Einbauort oder Hauptzähler wechseln Sie über „Zuordnung ändern“. Für
+            einen neuen Zähler wählen Sie „Zählertausch erfassen“.
           </p>
         )}
         <Field label="Technische Bemerkungen">
@@ -647,9 +710,11 @@ export type DeviceForm = {
   registerLimit: number | null;
 };
 export function DeviceFields({
+  lockParameters = false,
   value,
   onChange,
 }: {
+  lockParameters?: boolean;
   value: DeviceForm;
   onChange: (v: DeviceForm) => void;
 }) {
@@ -660,7 +725,7 @@ export function DeviceFields({
           <Field
             key={key}
             label={
-              ["Zählernummer *", "Hersteller", "Modell", "Zählertyp"][index]
+              ["Zählernummer *", "Hersteller", "Modell", "Gerätebauart"][index]
             }
           >
             <input
@@ -687,6 +752,7 @@ export function DeviceFields({
           >
             <input
               type="number"
+              disabled={lockParameters}
               required={key !== "registerLimit"}
               min={key === "decimals" ? 0 : 0.000001}
               max={key === "decimals" ? 6 : undefined}

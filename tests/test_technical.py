@@ -29,6 +29,45 @@ class TechnicalIntegration(unittest.TestCase):
         cls.site2=next(x['node'] for x in cls.tree['nodes'] if x['node']['number']=='HB-02')
         cls.main=next(x for x in cls.tree['points'] if x['point']['number']=='E-HAUPT')
 
+    def test_dual_register_change(self):
+        path='/api/meters/'
+        point=dict(number='AUTO',name='Netzanschluss',nodeId=self.site['id'],at=iso(START),
+                   device=dict(number=uuid.uuid4().hex),initialValue=10)
+        code,p=self.admin.req(path+'?customerId='+self.a['id'],'POST',point)
+        self.assertEqual(code,201,p)
+        self.assertRegex(p['number'],r'^MS-\d{6}$')
+        path+=p['id']
+        self.assertEqual(self.admin.req(path,'PUT',dict(point,number='Unsinn'))[0],400)
+        corrected=dict(point,number=p['number'],editDevice=True,device=dict(number=uuid.uuid4().hex,model='Korrektur'))
+        code,p=self.admin.req(path,'PUT',corrected)
+        self.assertEqual(code,200,p)
+        self.assertEqual(self.admin.req(path)[1]['devices'][0]['model'],'Korrektur')
+        swap=dict(at=iso(START+dt.timedelta(days=1)),oldEndValue=20,newStartValue=1,
+                  bidirectional=True,device=dict(number=uuid.uuid4().hex),reason='PV-Anlage',version=p['version'])
+        self.assertEqual(self.admin.req(path+'/replacement','POST',swap)[0],400)
+        swap['newExportValue']=3
+        self.assertEqual(self.admin.req(path+'/replacement','POST',swap)[0],200)
+        row=dict(at=iso(START+dt.timedelta(days=2)),value=13)
+        for extra in [{},dict(exportValue=2)]:
+            self.assertEqual(self.admin.req(path+'/readings','POST',dict(row,**extra))[0],400)
+        self.assertEqual(self.admin.req(path+'/readings','POST',dict(row,exportValue=8))[0],201)
+        detail=self.admin.req(path)[1]
+        self.assertEqual([x['bidirectional'] for x in detail['installations']],[False,True])
+        self.assertEqual(detail['readings'][0]['exportConsumption'],5)
+        self.assertEqual(detail['readings'][0]['consumption'],12)
+        self.assertEqual(detail['readings'][-1]['reading']['value'],10)
+
+    def test_remove_single_customer(self):
+        code,c=self.admin.req('/api/customers/','POST',dict(name='Löschtest',number=uuid.uuid4().hex))
+        self.assertEqual(code,201)
+        path='/api/customers/'+c['id']
+        self.reader=Client();self.assertEqual(self.reader.login('lesen@weserpark.example',NEW_PASSWORD)[0],200)
+        self.assertEqual(self.reader.req(path+'?version=1','DELETE')[0],403)
+        self.assertEqual(self.admin.req(path+'?version=0','DELETE')[0],409)
+        self.assertEqual(self.admin.req(path+'?version='+str(c['version']),'DELETE')[0],204)
+        self.assertEqual(self.admin.req(path)[0],404)
+        self.assertNotIn(c['id'],[x['id'] for x in self.admin.req('/api/customers/')[1]])
+
     def meter(self,initial=100,**kwargs):
         tag=uuid.uuid4().hex[:10]
         data={'number':'TEST-'+tag,'name':'Prüfzähler '+tag,'nodeId':self.site['id'],'parentPointId':None,'at':iso(START),'device':{'number':'GERAET-'+tag},'initialValue':initial}

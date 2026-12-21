@@ -22,7 +22,7 @@ public static class IntakeEndpoints
     public record Issue(int Step, string Key, string Message, bool Blocking = false);
     static readonly HashSet<string> Fields = new(("tasks taskOwner siteKey buildingKey assetKey meterKey goal owner date pause site siteNo siteName zone address hours buildingNo buildingName area usage areaSource " +
         "supplier medium unit reference from to amount currency net gross document verified invoiceId revision " +
-        "location pointNo pointName parent meterMedium meterUnit direction serial factor resolution decimals start initial interval history " +
+        "location pointNo pointName parent meterMedium meterUnit direction serial factor resolution decimals start initial feed interval history " +
         "template building assetNo assetName category watts count duration load annual source pv reader next task due handover").Split(' '));
     static async Task<Customer> CustomerFor(AppDbContext db, HttpContext c, Guid id)
     {
@@ -182,7 +182,7 @@ public static class IntakeEndpoints
         if (Read("assetName") != "") issues.Add(new(4, "duration", Read("assetName") + (Read("duration") == "" && Read("annual") == "" ? ": Nutzungsdauer klären" : ": Verbraucherentwurf prüfen")));
         if (Read("buildingName") != "") issues.Add(new(1, "buildingName", Read("buildingName") + ": Gebäudeentwurf prüfen"));
         if (Read("reference") != "") issues.Add(new(2, "reference", Read("reference") + ": Belegentwurf prüfen"));
-        if (Read("pointNo") != "") issues.Add(new(3, "factor", Read("pointNo") + ": Geräteentwurf prüfen"));
+        if (Read("pointName") != "" || Read("serial") != "" || Read("pointNo") != "") issues.Add(new(3, "factor", "Offenen Zählerentwurf prüfen und übernehmen."));
         var files = await db.Documents.Where(d => d.CustomerId == id && d.NodeId != null).OrderBy(d => d.Id).Select(d => new { d.Id, d.NodeId, d.Name }).ToListAsync();
         foreach (var file in files) lines.Add($"Quelle: {nodes.Find(n => n.Id == file.NodeId)?.Name} · {file.Name}");
         var invoices = await db.Invoices.Where(x => x.CustomerId == id).OrderByDescending(x => x.Revision).ThenBy(x => x.Id).ToListAsync();

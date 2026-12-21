@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Member } from "./api";
+import type { Tree } from "./technical/types";
 import { Dialog, Field, ErrorBox, Badge } from "./ui";
 import { intervals, header } from "./intervals";
 type Fields = Record<string, string>;
@@ -42,9 +43,9 @@ const groups: Fields[] = [
   {
     total: "Standort gesamt (kWh/Jahr)",
     output: "Produktion (kg/Jahr)",
-    use: "Wesentlicher Energieeinsatz",
+    use: "Ist der Verbrauch wesentlich?",
     reason: "Begründung der Einstufung",
-    basis: "Bezugsbasis und Berechnungsmethode",
+    basis: "Wie wird der Ausgangsverbrauch bestimmt?",
   },
   {
     solution: "Technische Lösung und Schichtplan",
@@ -70,7 +71,7 @@ const groups: Fields[] = [
     to: "Prüfung bis",
     reference: "Erwartet ohne Maßnahme (kWh)",
     actual: "Gemessen (kWh)",
-    review: "Datenabdeckung, Einflüsse und Bewertung",
+    review: "Was beeinflusst das Ergebnis?",
     result: "Prüfergebnis",
   },
   {
@@ -200,6 +201,10 @@ function Editor({
   close: () => void;
   refresh: () => void;
 }) {
+  const tree = useQuery({
+    queryKey: ["technical", customer.id],
+    queryFn: () => api<Tree>("/technical/" + customer.id + "/tree"),
+  });
   const [row, setRow] = useState(initial),
     [f, set] = useState<Fields>(() => JSON.parse(initial.payload)),
     [step, go] = useState(0),
@@ -213,6 +218,8 @@ function Editor({
   );
   const old = latest > row.revision;
   const data = useMemo(() => (f.csv ? intervals(f.csv) : null), [f.csv]);
+  const [advanced, showMore] = useState(false);
+  const [implementation, showImplementation] = useState(false);
   const site = index.sites.find((x) => x.id === f.site);
   useEffect(() => {
     function warn(e: BeforeUnloadEvent) {
@@ -350,73 +357,134 @@ function Editor({
         <p>{help[step]}</p>
         {old && <p className="notice">Frühere Version · schreibgeschützt</p>}
         <fieldset disabled={busy || old}>
+          {step === 2 && (
+            <div className="measure-tools">
+              <button
+                aria-expanded={advanced}
+                onClick={() => showMore(!advanced)}
+              >
+                Druckluft und Kosten {advanced ? "−" : "+"}
+              </button>
+              <button
+                aria-expanded={implementation}
+                onClick={() => showImplementation(!implementation)}
+              >
+                Freigabe und Umsetzung {implementation ? "−" : "+"}
+              </button>
+            </div>
+          )}
           <div className="form-grid">
-            {Object.entries(groups[step]).map(([k, label]) => {
-              const type = "due done start end from to followDue"
-                .split(" ")
-                .includes(k)
-                ? "date"
-                : "annual prior total output target price budget cost reference actual day night"
-                      .split(" ")
-                      .includes(k)
-                  ? "number"
-                  : "text";
-              const props = {
-                value: f[k] ?? "",
-                onChange: (
-                  e: React.ChangeEvent<
-                    HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-                  >,
-                ) => change(k, e.target.value),
-              };
-              return (
-                <Field key={k} label={label}>
-                  {k === "site" ? (
-                    <select {...props}>
-                      {!site && (
-                        <option value={f.site}>
-                          {f.siteLabel || "Standort wählen"}
-                        </option>
-                      )}
-                      {index.sites.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.number} · {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : choices[k] ? (
-                    <select {...props}>
-                      <option value="">Bitte wählen</option>
-                      {choices[k].map((o) => (
-                        <option key={o}>{o}</option>
-                      ))}
-                    </select>
-                  ) : [
-                      "solution",
-                      "review",
-                      "basis",
-                      "decision",
-                      "reason",
+            {Object.entries(groups[step])
+              .filter(
+                ([k]) =>
+                  (advanced ||
+                    !["day", "night", "price", "budget"].includes(k)) &&
+                  (implementation ||
+                    ![
+                      "approval",
+                      "company",
+                      "done",
+                      "cost",
+                      "evidence",
                       "deviation",
-                    ].includes(k) ? (
-                    <textarea
-                      rows={3}
-                      maxLength={k === "title" ? 160 : 2000}
-                      {...props}
-                    />
-                  ) : (
-                    <input
-                      type={type}
-                      min={type === "number" ? 0 : undefined}
-                      step="any"
-                      maxLength={2000}
-                      {...props}
-                    />
-                  )}
-                </Field>
-              );
-            })}
+                    ].includes(k)),
+              )
+              .map(([k, label]) => {
+                const type = "due done start end from to followDue"
+                  .split(" ")
+                  .includes(k)
+                  ? "date"
+                  : "annual prior total output target price budget cost reference actual day night"
+                        .split(" ")
+                        .includes(k)
+                    ? "number"
+                    : "text";
+                const props = {
+                  value: f[k] ?? "",
+                  list: k === "point" ? "available-points" : undefined,
+                  placeholder: (
+                    {
+                      title: "z. B. Nachtabschaltung",
+                      point: "Auswählen oder eingeben",
+                      source: "z. B. Stromrechnung 2025",
+                      basis: "Wie wurde der Vergleichswert ermittelt?",
+                      review: "Waren Produktion und Laufzeit vergleichbar?",
+                      decision: "Was wird als Nächstes getan?",
+                      solution: "Was soll sich konkret ändern?",
+                    } as Fields
+                  )[k],
+                  onChange: (
+                    e: React.ChangeEvent<
+                      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+                    >,
+                  ) => {
+                    if (k === "site" && f.site !== e.target.value && f.point)
+                      change("point", "");
+                    change(k, e.target.value);
+                  },
+                };
+                return (
+                  <Field key={k} label={label}>
+                    {k === "site" ? (
+                      <select {...props}>
+                        {!site && (
+                          <option value={f.site}>
+                            {f.siteLabel || "Standort wählen"}
+                          </option>
+                        )}
+                        {index.sites.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.number} · {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : choices[k] ? (
+                      <select {...props}>
+                        <option value="">Bitte wählen</option>
+                        {choices[k].map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                      </select>
+                    ) : [
+                        "solution",
+                        "review",
+                        "basis",
+                        "decision",
+                        "reason",
+                        "deviation",
+                      ].includes(k) ? (
+                      <textarea
+                        rows={3}
+                        maxLength={k === "title" ? 160 : 2000}
+                        {...props}
+                      />
+                    ) : (
+                      <input
+                        type={type}
+                        min={type === "number" ? 0 : undefined}
+                        step="any"
+                        maxLength={k === "title" ? 160 : 2000}
+                        {...props}
+                      />
+                    )}
+                  </Field>
+                );
+              })}
           </div>
+          {step === 0 && (
+            <datalist id="available-points">
+              {tree.data?.points
+                .filter(
+                  (x) => x.assignment.siteId === f.site && x.point.isActive,
+                )
+                .map((x) => (
+                  <option
+                    key={x.point.id}
+                    value={x.point.name + " · " + x.point.number}
+                  />
+                ))}
+            </datalist>
+          )}
           {step === 0 && (
             <>
               <details open={!!data}>

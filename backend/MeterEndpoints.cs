@@ -6,6 +6,12 @@ using static Energy.MeterService;
 namespace Energy;
 public static class MeterEndpoints
 {
+    static void SetRegisters(MeasuringPoint p, MeterInstallation installation, bool both)
+    {
+        Require(!both || p.Medium == "Electricity" && p.Direction == "Import" && p.Unit == "kWh",
+            "Für Zweirichtungsmessung bitte Strom, kWh und Bezug als Hauptzählwerk wählen.");
+        installation.Bidirectional = both;
+    }
     public static void Map(RouteGroupBuilder api)
     {
         var group = api.MapGroup("/meters").RequireAuthorization();
@@ -33,19 +39,30 @@ public static class MeterEndpoints
                 var old = await db.Points.SingleOrDefaultAsync(p => p.CustomerId == customerId && p.IntakeKey == input.IntakeKey);
                 if (old != null)
                 {
-                    Require(old.Number == input.Number.Trim().ToUpperInvariant(), "Messstelle bereits übernommen.", 409);
+                    Require(input.Number == "AUTO" || old.Number == input.Number.Trim().ToUpperInvariant(), "Messstelle bereits übernommen.", 409);
                     return Results.Ok(old);
                 }
             }
+            if (input.Number == "AUTO")
+            {
+                var numbers = await db.Points.IgnoreQueryFilters().Where(x => x.CustomerId == customerId && x.Number.StartsWith("MS-")).Select(x => x.Number).ToListAsync();
+                var used = numbers.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var index = used.Count + 1;
+                while (used.Contains($"MS-{index:D6}")) index++;
+                input = input with { Number = $"MS-{index:D6}" };
+            }
+            else Require(System.Text.RegularExpressions.Regex.IsMatch(input.Number, @"^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$"), "Messstellennummer ohne Leerzeichen oder Sonderzeichen angeben.");
             var point = new MeasuringPoint { CustomerId = customerId, IntakeKey = input.IntakeKey }; Apply(point, input);
             var assignment = await Assignment(db, customerId, point.Id, input.NodeId, input.ParentPointId, input.At);
             await CheckParent(db, point, assignment.ParentPointId);
             var (device, installation) = Install(customerId, point.Id, input.At, input.Device);
+            SetRegisters(point, installation, input.Bidirectional);
+            CheckRegisters(installation, input.InitialValue, input.InitialExportValue);
             db.Points.Add(point); db.Assignments.Add(assignment); db.Devices.Add(device); db.Installations.Add(installation);
             if (input.InitialValue.HasValue)
             {
                 Value(input.InitialValue.Value, installation);
-                db.Readings.Add(Reading(point.Id, installation.Id, new ReadingInput(input.At, input.InitialValue.Value, Event: "Sonstiges Ereignis", Comment: "Anfangsstand bei Inbetriebnahme"), c.UserId()));
+                db.Readings.Add(Reading(point.Id, installation.Id, new ReadingInput(input.At, input.InitialValue.Value, Event: "Sonstiges Ereignis", Comment: "Anfangsstand bei Inbetriebnahme", ExportValue: input.InitialExportValue), c.UserId()));
             }
             Security.Audit(db, c, "Messstelle.Angelegt", point.Id.ToString(), customerId, JsonSerializer.Serialize(new { point, assignment, device, installation }));
             await db.SaveChangesAsync(); await tx.CommitAsync(); return Results.Created($"/api/meters/{point.Id}", point);
@@ -54,11 +71,36 @@ public static class MeterEndpoints
         {
             Admin(c); var p = await Point(db, c, id); Validate(input);
             Require(p.Version == input.Version, "Messstelle wurde geändert. Bitte neu laden.", 409);
-            Require(p.Medium == input.Medium && p.Unit == input.Unit && p.Direction == input.Direction, "Medium, Einheit und Messrichtung bleiben für historische Messwerte unverändert. Bei Bedarf eine neue Messstelle anlegen.");
+            Require(input.Number.Trim().ToUpperInvariant() == p.Number, "Die Messstellen-ID ist fest vergeben.");
+            var current = await db.Installations.SingleAsync(x => x.PointId == id && x.ValidTo == null);
+            if (p.Medium != input.Medium || p.Unit != input.Unit || p.Direction != input.Direction)
+                Require(!await db.Readings.AnyAsync(x => x.PointId == id) && !await db.Assignments.AnyAsync(x => x.ParentPointId == id || x.PointId == id && x.ParentPointId != null),
+                    "Medium, Einheit oder Richtung können nur ohne Messwerte und Zählerverknüpfungen geändert werden. Für ein neues Gerät bitte Zählertausch wählen.");
+            if (input.Bidirectional != current.Bidirectional)
+                Require(!await db.Readings.AnyAsync(x => x.InstallationId == current.Id), "Bei vorhandenen Ständen bitte den Zählertausch mit Datum und beiden Anfangsständen verwenden.");
             var a = await db.Assignments.SingleAsync(x => x.PointId == id && x.ValidTo == null);
             Require(a.NodeId == input.NodeId && a.ParentPointId == input.ParentPointId, "Strukturänderungen über die historisierte Zuordnung erfassen.");
             if (!input.IsActive) Require(!await db.Assignments.AnyAsync(x => x.ParentPointId == id && x.ValidTo == null && db.Points.Any(p => p.Id == x.PointId && p.IsActive)), "Zuerst aktive Unterzähler deaktivieren.");
-            var before = JsonSerializer.Serialize(p); Apply(p, input); p.Version++;
+            if (input.EditDevice)
+            {
+                ValidateDevice(input.Device);
+                var d = input.Device;
+                var device = await db.Devices.SingleAsync(x => x.Id == current.DeviceId && x.CustomerId == p.CustomerId);
+                var prior = JsonSerializer.Serialize(new { device, current });
+                if (d.Factor != current.Factor || d.Resolution != current.Resolution || d.RegisterLimit != current.RegisterLimit || d.Decimals != current.Decimals)
+                    Require(!await db.Readings.AnyAsync(x => x.InstallationId == current.Id), "Die Messparameter sind durch Ablesungen belegt. Bei einem Gerätewechsel bitte Zählertausch wählen.");
+                device.Number = d.Number.Trim();
+                device.Manufacturer = d.Manufacturer.Trim();
+                device.Model = d.Model.Trim();
+                device.MeterType = d.MeterType.Trim();
+                current.Factor = d.Factor;
+                current.Decimals = d.Decimals;
+                current.Resolution = d.Resolution;
+                current.RegisterLimit = d.RegisterLimit;
+                if (prior != JsonSerializer.Serialize(new { device, current }))
+                    Security.Audit(db, c, "Gerät.Korrigiert", device.Id.ToString(), p.CustomerId, JsonSerializer.Serialize(new { prior, device, current }));
+            }
+            var before = JsonSerializer.Serialize(p); Apply(p, input); SetRegisters(p, current, input.Bidirectional); p.Version++;
             Security.Audit(db, c, "Messstelle.Geändert", id.ToString(), p.CustomerId, JsonSerializer.Serialize(new { before = JsonDocument.Parse(before).RootElement, after = p }));
             await db.SaveChangesAsync(); return Results.Ok(p);
         });
@@ -91,7 +133,7 @@ public static class MeterEndpoints
                 .Skip((currentPage - 1) * pageSize).Take(pageSize)
                 .Select(r => new { reading = r, previous = visible.Where(x => x.InstallationId == r.InstallationId && x.At < r.At).OrderByDescending(x => x.At).FirstOrDefault() }).ToListAsync();
             var rows = pairs.Select(x => x.reading).ToList();
-            var result = pairs.Select(x => new { x.reading, consumption = x.previous == null ? (decimal?)null : Delta(x.previous, x.reading, installations.Single(i => i.Id == x.reading.InstallationId)) });
+            var result = pairs.Select(x => new { x.reading, exportConsumption = (x.reading.ExportValue - x.previous?.ExportValue) * installations.Single(i => i.Id == x.reading.InstallationId).Factor, consumption = x.previous == null ? (decimal?)null : Delta(x.previous, x.reading, installations.Single(i => i.Id == x.reading.InstallationId)) });
             var revisions = await db.ReadingRevisions.Where(x => rows.Select(r => r.Id).Contains(x.ReadingId)).OrderByDescending(x => x.At).ToListAsync();
             var replacements = await db.Replacements.Where(x => x.PointId == id && db.Assignments.Any(a => a.PointId == id && sites.Contains(a.SiteId) && a.ValidFrom <= x.At && (a.ValidTo == null || x.At < a.ValidTo))).ToListAsync();
             var documents = await db.Documents.Where(x => x.ReadingId != null && rows.Select(r => r.Id).Contains(x.ReadingId.Value)).Select(x => new { x.Id, x.ReadingId, x.Name, x.ContentType }).ToListAsync();
@@ -121,7 +163,7 @@ public static class MeterEndpoints
             Require(input.At.ToUniversalTime() == r.At && input.Reason?.Trim().Length >= 5, "Zeitpunkt bleibt erhalten; eine Korrektur benötigt eine Begründung.");
             var i = await db.Installations.SingleAsync(x => x.Id == r.InstallationId);
             var status = await ValidateReading(db, p, i, input, r.Id); var before = JsonSerializer.Serialize(r);
-            r.Value = input.Value; r.Comment = input.Comment; r.Reason = input.Reason!; r.Event = input.Event; r.IsRollover = input.IsRollover; r.Status = status == "Auffällig" ? "Auffällig" : "Korrigiert"; r.Version++; p.Version++;
+            r.ExportValue = input.ExportValue; r.Value = input.Value; r.Comment = input.Comment; r.Reason = input.Reason!; r.Event = input.Event; r.IsRollover = input.IsRollover; r.Status = status == "Auffällig" ? "Auffällig" : "Korrigiert"; r.Version++; p.Version++;
             db.ReadingRevisions.Add(new ReadingRevision { ReadingId = r.Id, UserId = c.UserId(), Before = before, After = JsonSerializer.Serialize(r), Reason = input.Reason! });
             Security.Audit(db, c, "Ablesung.Korrigiert", r.Id.ToString(), p.CustomerId, JsonSerializer.Serialize(new { before = JsonDocument.Parse(before).RootElement, after = r }));
             await db.SaveChangesAsync(); await tx.CommitAsync(); return Results.Ok(r);
@@ -135,16 +177,19 @@ public static class MeterEndpoints
             Require(!string.IsNullOrWhiteSpace(input.Reason), "Grund des Zählertauschs angeben.");
             Require(input.OldEndValue.HasValue && input.NewStartValue.HasValue || input.ConfirmIncomplete, "Fehlende Austauschstände führen zu unvollständigem Verbrauch. Dies ausdrücklich bestätigen.", 422);
             var (device, installation) = Install(p.CustomerId, id, at, input.Device);
+            SetRegisters(p, installation, input.Bidirectional);
+            CheckRegisters(old, input.OldEndValue, input.OldExportValue);
+            CheckRegisters(installation, input.NewStartValue, input.NewExportValue);
             if (input.OldEndValue.HasValue)
             {
-                var readingInput = new ReadingInput(at, input.OldEndValue.Value, Event: "Zählertausch", Reason: input.Reason, ConfirmWarning: true);
+                var readingInput = new ReadingInput(at, input.OldEndValue.Value, Event: "Zählertausch", Reason: input.Reason, ConfirmWarning: true, ExportValue: input.OldExportValue);
                 var status = await ValidateReading(db, p, old, readingInput);
                 db.Readings.Add(Reading(id, old.Id, readingInput, c.UserId(), status));
             }
             if (input.NewStartValue.HasValue) Value(input.NewStartValue.Value, installation);
             old.ValidTo = at; p.Version++; await db.SaveChangesAsync();
             db.Devices.Add(device); db.Installations.Add(installation);
-            if (input.NewStartValue.HasValue) db.Readings.Add(Reading(id, installation.Id, new ReadingInput(at, input.NewStartValue.Value, Event: "Zählertausch", Reason: input.Reason), c.UserId()));
+            if (input.NewStartValue.HasValue) db.Readings.Add(Reading(id, installation.Id, new ReadingInput(at, input.NewStartValue.Value, Event: "Zählertausch", Reason: input.Reason, ExportValue: input.NewExportValue), c.UserId()));
             var replacement = new MeterReplacement { PointId = id, OldInstallationId = old.Id, NewInstallationId = installation.Id, At = at, Reason = input.Reason, IsIncomplete = !input.OldEndValue.HasValue || !input.NewStartValue.HasValue };
             db.Replacements.Add(replacement); Security.Audit(db, c, "Zähler.Getauscht", id.ToString(), p.CustomerId, JsonSerializer.Serialize(replacement));
             await db.SaveChangesAsync(); await tx.CommitAsync(); return Results.Ok(replacement);

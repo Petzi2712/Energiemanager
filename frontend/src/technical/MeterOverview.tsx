@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, date } from "../api";
 import { Badge, ErrorBox } from "../ui";
-import { media, num } from "./types";
+import { media, num, type PointView } from "./types";
 type Actual = {
   value: number | null;
   coverage: number;
@@ -51,11 +51,13 @@ const energyNum = (value: number | null | undefined) =>
       }).format(value)
     : num(value);
 export function MeterOverview({
+  points,
   customerId,
   nodeId,
   version,
   onSelect,
 }: {
+  points: PointView[];
   customerId: string;
   nodeId?: string;
   version: string;
@@ -69,6 +71,7 @@ export function MeterOverview({
       ),
   });
   const data = q.data;
+  const devices = new Map(points.map((v) => [v.point.id, v]));
   return (
     <section className="panel meter-overview">
       <div className="section-heading">
@@ -114,54 +117,74 @@ export function MeterOverview({
       )}
       <h3>Zugeordnete Messstellen</h3>
       <div className="meter-tile-grid">
-        {data?.points.map((p) => (
-          <button
-            className="meter-tile"
-            key={p.pointId}
-            onClick={() => onSelect(p.pointId)}
-          >
-            <strong>{p.name}</strong>
-            <small>
-              ID Messstelle: {p.number} · {media[p.medium]} ·{" "}
-              {p.direction === "Export" ? "Lieferung" : "Bezug"}
-              {!p.isActive ? " · inaktiv" : ""}
-            </small>
-            <dl>
-              <div>
-                <dt>Aktueller Zählerstand</dt>
-                <dd>
-                  {p.latestReading
-                    ? `${num(p.latestReading.value)} ${p.unit}`
-                    : "Noch kein Stand"}
-                </dd>
-                <small>
-                  {p.latestReading
-                    ? `Stand vom ${date(p.latestReading.at)}`
-                    : "Keine Ablesung erfasst"}
-                  {p.latestReading && !p.latestReading.isCurrentInstallation
-                    ? " · vorheriges Gerät"
-                    : ""}
-                </small>
-              </div>
-              <div>
-                <dt>Erfasster Jahresverbrauch</dt>
-                <dd>
-                  {energyNum(p.year.value)} {p.unit}
-                </dd>
-                <small>
-                  {p.year.status}
-                  {p.year.measuredFrom
-                    ? ` · ${date(p.year.measuredFrom)} bis ${date(p.year.measuredTo)}`
-                    : ""}
-                  {p.year.omittedIntervals > 0
-                    ? " · Randintervalle nicht exakt zuordenbar"
-                    : ""}
-                </small>
-              </div>
-            </dl>
-            <span className="meter-tile-open">Zähler öffnen →</span>
-          </button>
-        ))}
+        {data?.points.map((p) => {
+          const device = devices.get(p.pointId);
+          const both = device?.installation?.bidirectional;
+          const feed = device?.latestReading?.exportValue;
+          return (
+            <button
+              className="meter-tile"
+              key={p.pointId}
+              onClick={() => onSelect(p.pointId)}
+            >
+              <strong>{p.name}</strong>
+              <small>
+                Messstellen-ID {p.number} · {media[p.medium]} ·{" "}
+                {both
+                  ? "Zweirichtungszähler"
+                  : p.direction === "Export"
+                    ? "Lieferung"
+                    : "Bezug"}
+                {!p.isActive ? " · inaktiv" : ""}
+              </small>
+              <dl>
+                <div>
+                  <dt>{both ? "Bezug 1.8.0" : "Aktueller Zählerstand"}</dt>
+                  <dd>
+                    {p.latestReading
+                      ? `${num(p.latestReading.value)} ${p.unit}`
+                      : "Noch kein Stand"}
+                  </dd>
+                  <small>
+                    {both && (
+                      <>
+                        Einspeisung 2.8.0 ·{" "}
+                        {feed == null ? "Noch kein Stand" : num(feed) + " kWh"}
+                        <br />
+                      </>
+                    )}
+                    {p.latestReading
+                      ? `Stand vom ${date(p.latestReading.at)}`
+                      : "Keine Ablesung erfasst"}
+                    {p.latestReading && !p.latestReading.isCurrentInstallation
+                      ? " · vorheriges Gerät"
+                      : ""}
+                  </small>
+                </div>
+                <div>
+                  <dt>
+                    {both
+                      ? "Erfasster Jahresbezug"
+                      : "Erfasster Jahresverbrauch"}
+                  </dt>
+                  <dd>
+                    {energyNum(p.year.value)} {p.unit}
+                  </dd>
+                  <small>
+                    {p.year.status}
+                    {p.year.measuredFrom
+                      ? ` · ${date(p.year.measuredFrom)} bis ${date(p.year.measuredTo)}`
+                      : ""}
+                    {p.year.omittedIntervals > 0
+                      ? " · Randintervalle nicht exakt zuordenbar"
+                      : ""}
+                  </small>
+                </div>
+              </dl>
+              <span className="meter-tile-open">Zähler öffnen →</span>
+            </button>
+          );
+        })}
       </div>
       {data && data.points.length === 0 && (
         <p className="subtle">

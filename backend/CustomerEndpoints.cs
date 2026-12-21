@@ -37,6 +37,20 @@ public static class CustomerEndpoints
             await db.SaveChangesAsync();
             return Results.Created($"/api/customers/{customer.Id}", Security.CustomerView(customer, true));
         });
+        routes.MapDelete("/{id:guid}", async (Guid id, int version, AppDbContext db, HttpContext c) =>
+        {
+            if (!c.IsAdmin()) return Results.Forbid();
+            var customer = await Security.AccessibleCustomers(db, c).SingleOrDefaultAsync(x => x.Id == id);
+            if (customer == null) return Results.NotFound();
+            if (customer.Version != version) return Results.Conflict(new { message = "Kundendaten wurden geändert. Bitte neu öffnen." });
+            customer.IsActive = false;
+            customer.DeletedAt = customer.UpdatedAt = DateTimeOffset.UtcNow;
+            customer.Version++;
+            db.Memberships.RemoveRange(await db.Memberships.Where(x => x.CustomerId == id).ToListAsync());
+            Security.Audit(db, c, "Kunde.Gelöscht", id.ToString(), id);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
         routes.MapPut("/{id:guid}", async (Guid id, CustomerInput input, AppDbContext db, HttpContext c) =>
         {
             if (!c.IsAdmin()) return Results.Forbid();

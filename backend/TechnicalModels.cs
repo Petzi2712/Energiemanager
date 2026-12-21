@@ -95,6 +95,7 @@ public class MeterDevice
 }
 public class MeterInstallation
 {
+    public bool Bidirectional { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid PointId { get; set; }
     public Guid DeviceId { get; set; }
@@ -113,6 +114,7 @@ public class MeterReading
     public Guid InstallationId { get; set; }
     public DateTimeOffset At { get; set; }
     public decimal Value { get; set; }
+    public decimal? ExportValue { get; set; }
     public bool IsRollover { get; set; }
     public string Status { get; set; } = "Gültig";
     public string Event { get; set; } = "";

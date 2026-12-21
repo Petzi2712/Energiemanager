@@ -58,7 +58,8 @@ export function Documents({
 }) {
   const q = useQuery({
     queryKey: ["documents", nodeId, purpose],
-    queryFn: () => api<Document[]>(`/documents?nodeId=${nodeId}&purpose=${purpose}`),
+    queryFn: () =>
+      api<Document[]>(`/documents?nodeId=${nodeId}&purpose=${purpose}`),
     enabled: !!nodeId,
   });
   const [error, setError] = useState<unknown>(),
@@ -66,7 +67,9 @@ export function Documents({
   const [remove, setRemove] = useState<Document | null>(null);
   return (
     <section className={nodeId ? "panel" : "reading-documents"}>
-      {nodeId && purpose === "General" && <h2>Fotos und technische Dokumente</h2>}
+      {nodeId && purpose === "General" && (
+        <h2>Fotos und technische Dokumente</h2>
+      )}
       <ErrorBox error={error || q.error} />
       <div className="document-list">
         {(documents || q.data || []).map((d) => (
@@ -112,16 +115,20 @@ export function Documents({
         <label className="file-label">
           {busy
             ? "Upload läuft …"
-            : purpose === "Measure" ? "PDF-Bericht hinzufügen (max. 6 MB)" : nodeId
-              ? "Foto / PDF hinzufügen (max. 6 MB)"
-              : "Ablesefoto hinzufügen (max. 6 MB)"}
+            : purpose === "Measure"
+              ? "PDF-Bericht hinzufügen (max. 6 MB)"
+              : nodeId
+                ? "Foto / PDF hinzufügen (max. 6 MB)"
+                : "Ablesefoto hinzufügen (max. 6 MB)"}
           <input
             type="file"
             disabled={busy}
             accept={
-              purpose === "Measure" ? "application/pdf" : nodeId
-                ? "image/jpeg,image/png,application/pdf"
-                : "image/jpeg,image/png"
+              purpose === "Measure"
+                ? "application/pdf"
+                : nodeId
+                  ? "image/jpeg,image/png,application/pdf"
+                  : "image/jpeg,image/png"
             }
             capture={nodeId ? undefined : "environment"}
             onChange={async (e) => {
@@ -132,7 +139,9 @@ export function Documents({
               try {
                 await upload(
                   file,
-                  nodeId ? `nodeId=${nodeId}&purpose=${purpose}` : `readingId=${readingId}`,
+                  nodeId
+                    ? `nodeId=${nodeId}&purpose=${purpose}`
+                    : `readingId=${readingId}`,
                 );
                 if (nodeId) await q.refetch();
                 await onSaved?.();
@@ -227,9 +236,19 @@ export function MeterPanel({
           <div>
             <dt>Letzter Stand</dt>
             <dd>
-              {view.latestReading
-                ? `${num(view.latestReading.value)} ${p.unit}`
-                : "Noch kein Stand"}
+              {view.latestReading ? (
+                view.latestReading.exportValue != null ? (
+                  <>
+                    1.8.0 · {num(view.latestReading.value)} kWh
+                    <br />
+                    2.8.0 · {num(view.latestReading.exportValue)} kWh
+                  </>
+                ) : (
+                  `${num(view.latestReading.value)} ${p.unit}`
+                )
+              ) : (
+                "Noch kein Stand"
+              )}
             </dd>
           </div>
           <div>
@@ -240,13 +259,19 @@ export function MeterPanel({
           </div>
         </dl>
         <div className="toolbar-actions">
-          <ExcelTools
-            single
-            customerId={p.customerId}
-            points={[view]}
-            canWrite={canWrite}
-            onImported={reload}
-          />
+          {current?.bidirectional ? (
+            <span className="subtle">
+              Beide Zählwerke bitte gemeinsam manuell ablesen.
+            </span>
+          ) : (
+            <ExcelTools
+              single
+              customerId={p.customerId}
+              points={[view]}
+              canWrite={canWrite}
+              onImported={reload}
+            />
+          )}
           {admin && (
             <>
               <button onClick={onEdit}>Messstelle bearbeiten</button>
@@ -302,7 +327,12 @@ export function MeterPanel({
         )}
       </section>
       {canWrite && p.isActive && (
-        <ReadingForm point={view} installation={current} onSaved={reload} />
+        <ReadingForm
+          point={view}
+          installation={current}
+          installations={data?.installations}
+          onSaved={reload}
+        />
       )}
       <Consumption pointId={p.id} version={p.version} />
       <ReadingHistory
@@ -338,9 +368,9 @@ export function MeterPanel({
         >
           <ReadingForm
             point={view}
-            installation={
-              data!.installations.find((i) => i.id === edit.installationId)!
-            }
+            installation={data!.installations.find(
+              (i) => i.id === edit.installationId,
+            )!}
             reading={edit}
             onSaved={async () => {
               setEdit(null);
@@ -478,82 +508,98 @@ function ReadingHistory({
             </tr>
           </thead>
           <tbody>
-            {data?.readings.map(({ reading: r, consumption }) => (
-              <Fragment key={r.id}>
-                <tr>
-                  <td className="nowrap">{displayDate(r.at)}</td>
-                  <td>
-                    {num(r.value)} {unit}
-                  </td>
-                  <td>
-                    {num(consumption)} {consumption == null ? "" : unit}
-                  </td>
-                  <td>
-                    <Badge active={r.status === "Gültig"}>{r.status}</Badge>
-                  </td>
-                  <td>
-                    <button
-                      className="table-action"
-                      aria-label={`Ablesedetails ${displayDate(r.at)}`}
-                      aria-expanded={expanded === r.id}
-                      onClick={() =>
-                        setExpanded(expanded === r.id ? null : r.id)
-                      }
-                    >
-                      {expanded === r.id ? "Schließen" : "Aufklappen"}
-                    </button>
-                  </td>
-                </tr>
-                {expanded === r.id && (
-                  <tr className="reading-expanded">
-                    <td colSpan={5}>
-                      <div className="reading-detail-grid">
-                        <div>
-                          <h3>Ablesedetails</h3>
-                          <p>
-                            Gespeichert: {displayDate(r.createdAt)}
-                            <br />
-                            Gerät:{" "}
-                            {
-                              data.devices.find(
-                                (d) =>
-                                  d.id ===
-                                  data.installations.find(
-                                    (i) => i.id === r.installationId,
-                                  )?.deviceId,
-                              )?.number
-                            }
-                          </p>
-                          <p>
-                            {r.event}
-                            {r.isRollover ? " · Überlauf" : ""}
-                            <br />
-                            {r.comment}
-                          </p>
-                          {r.reason && <p>Begründung: {r.reason}</p>}
-                          {admin && (
-                            <button onClick={() => onEdit(r)}>
-                              Korrigieren
-                            </button>
-                          )}
-                        </div>
-                        <div>
-                          <h3>Nachweis</h3>
-                          <Documents
-                            readingId={r.id}
-                            documents={data.documents.filter(
-                              (d) => d.readingId === r.id,
-                            )}
-                            canWrite={canWrite}
-                            onSaved={reload}
-                          />
-                        </div>
-                      </div>
+            {data?.readings.map(
+              ({ reading: r, consumption, exportConsumption }) => (
+                <Fragment key={r.id}>
+                  <tr>
+                    <td className="nowrap">{displayDate(r.at)}</td>
+                    <td>
+                      {r.exportValue != null && "1.8.0 · "}
+                      {num(r.value)} {unit}
+                      {r.exportValue != null && (
+                        <>
+                          <br />
+                          2.8.0 · {num(r.exportValue)} {unit}
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      {r.exportValue != null && "Bezug "}
+                      {num(consumption)} {consumption == null ? "" : unit}
+                      {exportConsumption != null && (
+                        <>
+                          <br />
+                          Einspeisung {num(exportConsumption)} {unit}
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      <Badge active={r.status === "Gültig"}>{r.status}</Badge>
+                    </td>
+                    <td>
+                      <button
+                        className="table-action"
+                        aria-label={`Ablesedetails ${displayDate(r.at)}`}
+                        aria-expanded={expanded === r.id}
+                        onClick={() =>
+                          setExpanded(expanded === r.id ? null : r.id)
+                        }
+                      >
+                        {expanded === r.id ? "Schließen" : "Aufklappen"}
+                      </button>
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            ))}
+                  {expanded === r.id && (
+                    <tr className="reading-expanded">
+                      <td colSpan={5}>
+                        <div className="reading-detail-grid">
+                          <div>
+                            <h3>Ablesedetails</h3>
+                            <p>
+                              Gespeichert: {displayDate(r.createdAt)}
+                              <br />
+                              Gerät:{" "}
+                              {
+                                data.devices.find(
+                                  (d) =>
+                                    d.id ===
+                                    data.installations.find(
+                                      (i) => i.id === r.installationId,
+                                    )?.deviceId,
+                                )?.number
+                              }
+                            </p>
+                            <p>
+                              {r.event}
+                              {r.isRollover ? " · Überlauf" : ""}
+                              <br />
+                              {r.comment}
+                            </p>
+                            {r.reason && <p>Begründung: {r.reason}</p>}
+                            {admin && (
+                              <button onClick={() => onEdit(r)}>
+                                Korrigieren
+                              </button>
+                            )}
+                          </div>
+                          <div>
+                            <h3>Nachweis</h3>
+                            <Documents
+                              readingId={r.id}
+                              documents={data.documents.filter(
+                                (d) => d.readingId === r.id,
+                              )}
+                              canWrite={canWrite}
+                              onSaved={reload}
+                            />
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ),
+            )}
           </tbody>
         </table>
       </div>
@@ -615,11 +661,13 @@ function ReadingHistory({
 }
 export function ReadingForm({
   point,
-  installation,
+  installation: fallback,
+  installations,
   reading,
   onSaved,
 }: {
   point: PointView;
+  installations?: Detail["installations"];
   installation: PointView["installation"];
   reading?: Reading;
   onSaved: () => Promise<void>;
@@ -627,6 +675,7 @@ export function ReadingForm({
   const [at, setAt] = useState(
       reading ? localInput(new Date(reading.at)) : localInput(),
     ),
+    [feed, setFeed] = useState(String(reading?.exportValue ?? "")),
     [value, setValue] = useState(reading ? String(reading.value) : ""),
     [comment, setComment] = useState(reading?.comment || ""),
     [event, setEvent] = useState(reading?.event || ""),
@@ -637,6 +686,14 @@ export function ReadingForm({
     [photo, setPhoto] = useState<File | null>(null),
     [error, setError] = useState<unknown>(),
     [busy, setBusy] = useState(false);
+  const instant = Date.parse(at);
+  const installation = reading
+    ? fallback
+    : (installations?.find(
+        (i) =>
+          Date.parse(i.validFrom) <= instant &&
+          (!i.validTo || Date.parse(i.validTo) > instant),
+      ) ?? fallback);
   const [fileKey, setFileKey] = useState(0);
   return (
     <section className={reading ? "" : "panel"}>
@@ -653,6 +710,7 @@ export function ReadingForm({
               reading ? "PUT" : "POST",
               {
                 at: reading?.at || new Date(at).toISOString(),
+                exportValue: installation?.bidirectional ? Number(feed) : null,
                 value: Number(value),
                 comment,
                 event,
@@ -662,6 +720,7 @@ export function ReadingForm({
                 version: reading?.version || 1,
               },
             );
+            setFeed("");
             setValue("");
             setPhoto(null);
             setFileKey((k) => k + 1);
@@ -703,7 +762,13 @@ export function ReadingForm({
               onChange={(e) => setAt(e.target.value)}
             />
           </Field>
-          <Field label={`Zählerstand (${point.point.unit}) *`}>
+          <Field
+            label={
+              installation?.bidirectional
+                ? "Bezug 1.8.0 (kWh) *"
+                : `Zählerstand (${point.point.unit}) *`
+            }
+          >
             <input
               type="number"
               inputMode="decimal"
@@ -714,6 +779,21 @@ export function ReadingForm({
               onChange={(e) => setValue(e.target.value)}
             />
           </Field>
+          {installation?.bidirectional && (
+            <Field
+              label="Einspeisung 2.8.0 (kWh) *"
+              help="Abgabe ins Stromnetz. Bitte den gesamten Stand vom Display übernehmen."
+            >
+              <input
+                type="number"
+                min="0"
+                step={installation.resolution}
+                required
+                value={feed}
+                onChange={(e) => setFeed(e.target.value)}
+              />
+            </Field>
+          )}
           <Field label="Besonderes Ereignis">
             <select value={event} onChange={(e) => setEvent(e.target.value)}>
               {events.map((v) => (
@@ -802,6 +882,9 @@ function ReplacementForm({
   onSaved: () => Promise<void>;
 }) {
   const [at, setAt] = useState(localInput()),
+    [both, setBoth] = useState(!!view.installation?.bidirectional),
+    [oldFeed, setOldFeed] = useState(""),
+    [newFeed, setNewFeed] = useState(""),
     [oldEnd, setOldEnd] = useState(""),
     [newStart, setNewStart] = useState(""),
     [reason, setReason] = useState(""),
@@ -856,6 +939,12 @@ function ReplacementForm({
               newInstallationId: string;
             }>(`/meters/${view.point.id}/replacement`, "POST", {
               at: new Date(at).toISOString(),
+              bidirectional: both,
+              oldExportValue:
+                view.installation?.bidirectional && oldFeed !== ""
+                  ? Number(oldFeed)
+                  : null,
+              newExportValue: both && newFeed !== "" ? Number(newFeed) : null,
               oldEndValue: oldEnd === "" ? null : Number(oldEnd),
               newStartValue: newStart === "" ? null : Number(newStart),
               device,
@@ -906,6 +995,21 @@ function ReplacementForm({
               onChange={(e) => setAt(e.target.value)}
             />
           </Field>
+          {view.point.medium === "Electricity" &&
+            view.point.unit === "kWh" &&
+            view.point.direction === "Import" && (
+              <Field label="Neuer Zählertyp">
+                <select
+                  value={both ? "both" : "in"}
+                  onChange={(e) => setBoth(e.target.value === "both")}
+                >
+                  <option value="in">Bezugszähler</option>
+                  <option value="both">
+                    Zweirichtungszähler · 1.8.0 und 2.8.0
+                  </option>
+                </select>
+              </Field>
+            )}
           <Field label={`Alter Endzählerstand (${view.point.unit})`}>
             <input
               type="number"
@@ -915,7 +1019,37 @@ function ReplacementForm({
               onChange={(e) => setOldEnd(e.target.value)}
             />
           </Field>
-          <Field label={`Neuer Anfangszählerstand (${view.point.unit})`}>
+          {view.installation?.bidirectional && (
+            <Field label="Alter Endstand Einspeisung 2.8.0 (kWh)">
+              <input
+                type="number"
+                min="0"
+                step="any"
+                required={oldEnd !== ""}
+                value={oldFeed}
+                onChange={(e) => setOldFeed(e.target.value)}
+              />
+            </Field>
+          )}
+          {both && (
+            <Field label="Neuer Anfangsstand Einspeisung 2.8.0 (kWh)">
+              <input
+                type="number"
+                min="0"
+                step="any"
+                required={newStart !== ""}
+                value={newFeed}
+                onChange={(e) => setNewFeed(e.target.value)}
+              />
+            </Field>
+          )}
+          <Field
+            label={
+              both
+                ? "Neuer Anfangsstand Bezug 1.8.0 (kWh)"
+                : `Neuer Anfangszählerstand (${view.point.unit})`
+            }
+          >
             <input
               type="number"
               min="0"

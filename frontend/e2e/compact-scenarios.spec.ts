@@ -65,7 +65,7 @@ for (const width of [1440, 390]) {
     await nav(page, width, 'Zähleranlagenbaum');
     await page.locator('.structure-tree').getByRole('button', { name: new RegExp('V05 Zähler ' + suffix) }).click();
     await page.getByRole('button', { name: 'Messstelle bearbeiten', exact: true }).click();
-    await expect(page.getByLabel('ID Messstelle *', { exact: true })).toHaveValue(p.number);
+    await expect(page.getByLabel('Messstellen-ID', { exact: true })).toHaveValue(p.number);
     await page.getByRole('button', { name: 'Abbrechen', exact: true }).click();
     const history = page.locator('.reading-history-panel');
     const rows = history.locator('tbody > tr:not(.reading-expanded)');

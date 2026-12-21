@@ -92,63 +92,81 @@ export function TechnicalStudio({
       tree.points
         .filter((c) => c.assignment.parentPointId === p.point.id)
         .some((c) => meterMatches(c, [...seen, p.point.id])));
+  const [closed, collapse] = useState<Record<string, boolean>>({});
   function meterBranch(p: PointView, path: string[] = []): React.ReactNode {
     if (path.includes(p.point.id)) return null;
     const children = tree.points.filter(
       (x) => x.assignment.parentPointId === p.point.id,
     );
     if (search && !meterMatches(p)) return null;
+    const expanded = !!search || !closed[p.point.id];
     return (
       <li key={p.point.id}>
-        <button
-          className={`tree-item ${selected?.id === p.point.id ? "current" : ""}`}
-          draggable={admin && p.point.isActive}
-          onDragStart={(e) => {
-            e.stopPropagation();
-            e.dataTransfer.setData("application/x-meter", p.point.id);
-            e.dataTransfer.effectAllowed = "move";
-            setDragging(p.point.id);
-          }}
-          onDragEnd={() => setDragging(null)}
-          onDragOver={(e) => {
-            if (admin && dragging && dragging !== p.point.id) {
+        <div className="meter-line">
+          {children.length > 0 && (
+            <button
+              className="branch-toggle"
+              aria-label={"Unterzähler von " + p.point.name}
+              aria-expanded={expanded}
+              onClick={() => {
+                if (search) setSearch("");
+                collapse({ ...closed, [p.point.id]: expanded });
+              }}
+            >
+              {expanded ? "▾" : "▸"}
+            </button>
+          )}
+          <button
+            className={`tree-item ${selected?.id === p.point.id ? "current" : ""}`}
+            draggable={admin && p.point.isActive}
+            onDragStart={(e) => {
+              e.stopPropagation();
+              e.dataTransfer.setData("application/x-meter", p.point.id);
+              e.dataTransfer.effectAllowed = "move";
+              setDragging(p.point.id);
+            }}
+            onDragEnd={() => setDragging(null)}
+            onDragOver={(e) => {
+              if (admin && dragging && dragging !== p.point.id) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = "move";
+              }
+            }}
+            onDrop={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              e.dataTransfer.dropEffect = "move";
+              const id = e.dataTransfer.getData("application/x-meter");
+              if (admin && id && id !== p.point.id) {
+                setDropTarget({
+                  id,
+                  nodeId: p.assignment.nodeId,
+                  parentPointId: p.point.id,
+                });
+                setDragging(null);
+              }
+            }}
+            title={
+              admin
+                ? "Ziehen, um die Hierarchie zu ändern. Alternativ „Zuordnung ändern“ verwenden."
+                : undefined
             }
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const id = e.dataTransfer.getData("application/x-meter");
-            if (admin && id && id !== p.point.id) {
-              setDropTarget({
-                id,
-                nodeId: p.assignment.nodeId,
-                parentPointId: p.point.id,
-              });
-              setDragging(null);
-            }
-          }}
-          title={
-            admin
-              ? "Ziehen, um die Hierarchie zu ändern. Alternativ „Zuordnung ändern“ verwenden."
-              : undefined
-          }
-          onClick={() => setSelected({ type: "point", id: p.point.id })}
-        >
-          <span aria-hidden="true" className="meter-dot">
-            ◴
-          </span>
-          <span>
-            {p.point.name}
-            <small>
-              {p.point.number} · {media[p.point.medium]}
-              {!p.point.isActive ? " · Inaktiv" : ""}
-            </small>
-          </span>
-        </button>
-        {children.length > 0 && (
+            onClick={() => setSelected({ type: "point", id: p.point.id })}
+          >
+            <span aria-hidden="true" className="meter-dot">
+              ◴
+            </span>
+            <span>
+              {p.point.name}
+              <small>
+                {p.point.number} · {media[p.point.medium]}
+                {p.installation?.bidirectional ? " · Zweirichtung" : ""}
+                {!p.point.isActive ? " · Inaktiv" : ""}
+              </small>
+            </span>
+          </button>
+        </div>
+        {expanded && children.length > 0 && (
           <ul>{children.map((c) => meterBranch(c, [...path, p.point.id]))}</ul>
         )}
       </li>
@@ -209,10 +227,12 @@ export function TechnicalStudio({
             </button>
           </summary>
           <ul>
-            {children.map(nodeBranch)}
             {mode === "meters" &&
               Object.entries(media).map(([medium, label]) => {
-                const group = meters.filter((p) => p.point.medium === medium);
+                const group = meters.filter(
+                  (p) =>
+                    p.point.medium === medium && (!search || meterMatches(p)),
+                );
                 return group.length ? (
                   <li className="media-group" key={medium}>
                     <details open>
@@ -222,6 +242,7 @@ export function TechnicalStudio({
                   </li>
                 ) : null;
               })}
+            {children.map(nodeBranch)}
           </ul>
         </details>
       </li>
@@ -319,6 +340,7 @@ export function TechnicalStudio({
           <div className="technical-detail">
             {mode === "meters" && selected?.type === "overview" ? (
               <MeterOverview
+                points={tree.points}
                 customerId={customer}
                 version={tree.points
                   .map((p) => `${p.point.id}:${p.point.version}`)
@@ -411,6 +433,7 @@ export function TechnicalStudio({
                 )}
                 {mode === "meters" && (
                   <MeterOverview
+                    points={tree.points}
                     key={node.node.id}
                     customerId={customer}
                     nodeId={node.node.id}
