@@ -470,6 +470,7 @@ function MonthChart({
             g.direction === group.direction,
         )?.value ?? null,
     }));
+  const [selected, select] = useState<number | null>(null);
   const a = amount(current),
     b = amount(reference);
   const count = Math.max(a.length, b.length);
@@ -481,34 +482,38 @@ function MonthChart({
         <span className="chart-key reference" /> Vergleich · Monate nach
         Reihenfolge des Zeitraums
       </p>
+      <p className="month-readout" aria-live="polite">
+        {selected == null || selected >= count ? "Monat auswählen, um beide Werte zu sehen." :
+          [a[selected], b[selected]].map((x,j) =>
+            <span key={j}>{j ? "Vergleich" : "Aktuell"} · {x?.label ?? "–"} · {x?.value == null ? "kein Wert" : number(x.value)+" "+group.unit}</span>)}
+      </p>
       <div className="month-grid">
         {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="month-pair">
-            <div className="month-bars">
+          <button type="button" key={i} className="month-pair"
+            aria-pressed={selected === i}
+            aria-label={[a[i],b[i]].map((x,j)=>(j ? "Vergleich " : "Aktuell ")+(x?.label ?? "–")+" "+(x?.value == null ? "kein Wert" : number(x.value)+" "+group.unit)).join(", ")}
+            onMouseEnter={()=>select(i)} onClick={()=>select(i)} onFocus={()=>select(i)}>
+            <span className="month-bars" aria-hidden="true">
               {[a[i], b[i]].map((x, j) => (
-                <div
-                  key={j}
-                  className={`month-bar ${j ? "reference" : "current"}`}
-                  style={{
-                    height:
-                      x?.value == null
-                        ? "4px"
-                        : `${Math.max(1, (x.value / max) * 120)}px`,
-                  }}
-                  title={`${x?.label || "kein Monat"}: ${number(x?.value)} ${group.unit}`}
-                >
-                  <span>{x?.value == null ? "Lücke" : number(x.value)}</span>
-                </div>
+                <span key={j} className={x?.value == null ? "month-bar missing" : "month-bar "+(j ? "reference" : "current")}
+                  style={{height: x?.value == null ? "0px" : x.value === 0 ? 0 : Math.max(1,x.value/max*120)+"px"}} />
               ))}
-            </div>
-            <small>
-              {a[i]?.label || "—"}
-              <br />
-              {b[i]?.label || "—"}
-            </small>
-          </div>
+            </span>
+            <small>{a[i]?.label || "—"}<br />{b[i]?.label || "—"}</small>
+          </button>
         ))}
       </div>
+      <details>
+        <summary>Monatswerte in {group.unit} anzeigen</summary>
+        <div style={{overflowX:"auto"}}><table>
+          <thead><tr><th>Monat</th><th>Aktuell</th><th>Monat</th><th>Vergleich</th></tr></thead>
+          <tbody>{Array.from({length:count},(_,i)=><tr key={i}>
+            <td>{a[i]?.label ?? "–"}</td><td>{a[i]?.value == null ? "–" : number(a[i].value)}</td>
+            <td>{b[i]?.label ?? "–"}</td><td>{b[i]?.value == null ? "–" : number(b[i].value)}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <small>Ein Strich bedeutet, dass kein vollständiger Wert vorliegt.</small>
+      </details>
     </div>
   );
 }

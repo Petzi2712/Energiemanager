@@ -110,6 +110,12 @@ for (const width of [1440, 390])
         () => document.documentElement.scrollWidth <= innerWidth + 1,
       ),
     ).toBeTruthy();
+    await expect(page.locator(".month-bar span")).toHaveCount(0);
+    await page.locator(".month-pair").first().focus();
+    await expect(page.locator(".month-readout")).toContainText("400 kWh");
+    await page.locator(".monthly-comparison summary").first().click();
+    await expect(page.locator(".monthly-comparison table").first()).toContainText("200");
+    await page.locator(".monthly-comparison summary").first().click();
     await page.screenshot({
       path: `../artifacts/v08/auswertungen-${width}.png`,
       fullPage: true,

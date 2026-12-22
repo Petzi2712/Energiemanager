@@ -8,13 +8,13 @@ namespace Energy;
 // Eingebettete Schrift: identische Unicode-Ausgabe unter Linux, Windows und Docker.
 public sealed class ReportFontResolver : IFontResolver
 {
-    public FontResolverInfo ResolveTypeface(string familyName, bool bold, bool italic) => new("DejaVuSans");
-    public byte[] GetFont(string faceName) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "DejaVuSans.ttf"));
+    public FontResolverInfo ResolveTypeface(string familyName, bool bold, bool italic) => new(bold ? "DejaVuSans-Bold" : "DejaVuSans");
+    public byte[] GetFont(string faceName) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", faceName + ".ttf"));
 }
-public static class ReportFiles
+public static partial class ReportFiles
 {
     static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
-    static string N(decimal? v) => v.HasValue ? v.Value.ToString("#,0.######", De) : "unbekannt";
+    static string N(decimal? v) => v.HasValue ? v.Value.ToString(Math.Abs(v.Value) >= 1 ? "#,0.##" : "#,0.######", De) : "unbekannt";
     static readonly object FontLock = new();
     public static byte[] Pdf(GeneratedReport report, ReportSnapshot s)
     {
@@ -23,49 +23,76 @@ public static class ReportFiles
         using var pages = new Pages(pdf, report, s.Analysis.AsOf);
         pages.Title(s.Definition.Name);
         if (s.Logo != null) { using var logo = XImage.FromStream(new MemoryStream(s.Logo)); var width = Math.Min(180, logo.PointWidth); var height = width * logo.PointHeight / logo.PointWidth; if (height > 70) { width *= 70 / height; height = 70; } pages.Image(logo, width, height); }
-        pages.Text(s.Motto); pages.Text($"{s.Customer.Name} · ID {s.Customer.Number}"); pages.Text(s.Customer.Address);
-        pages.Text($"Berichtsversion {report.Sequence} · {report.Status} · erstellt von {report.CreatedBy}");
-        pages.Text($"Erstellt: {report.CreatedAt:yyyy-MM-dd HH:mm} UTC · Datenstand: {s.Analysis.AsOf:yyyy-MM-dd HH:mm} UTC");
-        pages.Text($"Zeitraum {s.Analysis.Current.From:dd.MM.yyyy} bis {s.Analysis.Current.To:dd.MM.yyyy} (einschließlich, Standortzeit)");
-        pages.Text($"Vergleich {s.Analysis.Reference.From:dd.MM.yyyy} bis {s.Analysis.Reference.To:dd.MM.yyyy}"); pages.Text(s.Definition.Notes);
-        pages.Heading("Verbrauch und Vergleich");
-        foreach (var x in s.Analysis.Comparisons)
+        var a = s.Analysis;
+        pages.Heading($"{s.Customer.Name} · {s.Customer.Number}");
+        pages.Note(s.Customer.Address);
+        pages.Note(s.Motto ?? "");
+        pages.Table(["Zeitraum", "Von bis einschließlich · Standortzeit"], [160,351], [
+            ["Bericht", $"{a.Current.From:dd.MM.yyyy} – {a.Current.To:dd.MM.yyyy}"],
+            ["Vergleich", $"{a.Reference.From:dd.MM.yyyy} – {a.Reference.To:dd.MM.yyyy}"]]);
+        pages.Section("Überblick für die Leitung");
+        string Amount(decimal? value, string unit) => value.HasValue ? N(value) + " " + unit : "–";
+        var highlight = a.Comparisons.Where(c=>c.ChangePercent.HasValue).MaxBy(c=>Math.Abs(c.ChangePercent!.Value));
+        if (highlight != null) pages.Highlights(highlight);
+        var issues = a.Current.Quality.Count(q=>q.Issues.Count>0);
+        pages.Text($"{a.Current.Quality.Count} Messstellen im Bericht · {issues} mit Hinweisen · {a.Comparisons.Count(c=>c.Current == null)} Gruppen ohne vollständigen aktuellen Wert");
+        if (a.Comparisons.Count == 0) pages.Text("Für diese Auswahl liegen keine Verbrauchsgruppen vor.");
+        else
         {
-            pages.Heading($"{x.Medium} / {x.Unit} / {x.Direction}");
-            pages.Text($"Vollständig erfasster Verbrauch: {N(x.Current)} {x.Unit} · Vergleich: {N(x.Reference)} {x.Unit}");
-            pages.Text($"Änderung: {N(x.ChangePercent)} % · je 24 h: {N(x.CurrentPerDay)} / {N(x.ReferencePerDay)} {x.Unit}");
-            pages.Text($"kWh/m²: {N(x.PerArea)} / {N(x.ReferencePerArea)} · kWh/Betriebsstunde: {N(x.PerHour)} / {N(x.ReferencePerHour)}");
-            pages.Text($"kWh/Produktionseinheit: {N(x.PerProductionUnit)} / {N(x.ReferencePerProductionUnit)}");
-            var g = s.Analysis.Current.Groups.SingleOrDefault(g => g.Medium == x.Medium && g.Unit == x.Unit && g.Direction == x.Direction);
-            if (g != null) pages.Text($"Bekannte Teilmenge: {N(g.Available)} {x.Unit} · Abdeckung {N(g.Coverage * 100)} % · {(g.Estimated ? "zeitanteilig verteilt" : "ohne Randinterpolation")}");
-            pages.Chart(s.Analysis.Current.Months.Select(m => (m.Month, m.Groups.SingleOrDefault(g => g.Medium == x.Medium && g.Unit == x.Unit && g.Direction == x.Direction)?.Value)).ToList(), x.Unit);
+            pages.Table(["Energiefluss", "Bericht", "Vergleich", "Änderung"],[156,125,125,105],
+                a.Comparisons.Select(x=>new[]{Label(x),Amount(x.Current,x.Unit),Amount(x.Reference,x.Unit),Amount(x.ChangePercent,"%")}));
+            pages.Note("Ein Strich kennzeichnet fehlende oder nicht berechenbare Werte. Die Änderung bezieht sich auf die absoluten Mengen. Bei unterschiedlich langen Zeiträumen zusätzlich die Tageswerte prüfen.");
+        }
+        if (s.Definition.IncludeMeasures)
+            pages.Text($"Maßnahmen im Verzeichnis · {s.Measures.Count(m=>m.Implemented)} umgesetzt · {s.Measures.Count(m=>!m.Implemented)} offen");
+        if (issues>0) pages.Heading("Nächster Schritt · Hinweise unter Datenqualität prüfen, bevor Sie Einsparungen bewerten.");
+        if (!string.IsNullOrWhiteSpace(s.Definition.Notes)) pages.Heading("Einordnung");
+        pages.Text(s.Definition.Notes);
+        foreach (var x in a.Comparisons)
+        {
+            pages.Section(Label(x),true);
+            var g = a.Current.Groups.SingleOrDefault(g => g.Medium == x.Medium && g.Unit == x.Unit && g.Direction == x.Direction);
+            if (g != null) pages.Text($"Abdeckung {Amount(g.Coverage*100,"%")} · Bekannte Teilmenge {Amount(g.Available,x.Unit)} · {(g.Estimated ? "zeitanteilig verteilt" : "ohne Randinterpolation")}");
+            var indicators = new (string Name, decimal? Now, decimal? Then)[]{
+                ($"Menge ({x.Unit})",x.Current,x.Reference), ($"Je 24 h ({x.Unit})",x.CurrentPerDay,x.ReferencePerDay),
+                ("Fläche (kWh/m²)",x.PerArea,x.ReferencePerArea), ("Betriebszeit (kWh/h)",x.PerHour,x.ReferencePerHour),
+                ("Produktion (kWh/Einheit)",x.PerProductionUnit,x.ReferencePerProductionUnit)};
+            pages.Table(["Kennzahl","Bericht","Vergleich"],[221,145,145],indicators.Where((v,i)=>i<2 || v.Now!=null || v.Then!=null)
+                .Select(v=>new[]{v.Name,Amount(v.Now,"").Trim(),Amount(v.Then,"").Trim()}));
+            pages.Chart(a,x);
         }
         if (!string.IsNullOrWhiteSpace(s.Analysis.Input.DenominatorSource)) pages.Text("Quelle der Bezugsgrößen: " + s.Analysis.Input.DenominatorSource);
-        pages.Heading("Datenqualität je Messstelle");
+        pages.Section("Datenqualität je Messstelle");
+        if (a.Current.Quality.Count==0) pages.Text("Keine Messstellen im Zeitraum.");
+        pages.Table(["Messstelle","Medium","Abdeckung","Hinweise"],[230,105,95,81],
+            a.Current.Quality.Select(q=>new[]{q.Number+" · "+q.Name,Medium(q.Medium),Amount(q.Coverage*100,"%"),q.Issues.Count.ToString()}));
         foreach (var q in s.Analysis.Current.Quality)
         {
-            pages.Text($"{q.Number} · {q.Name} · {q.Medium}/{q.Unit}: {N(q.Coverage * 100)} % abgedeckt");
+            pages.Heading($"{q.Number} · {q.Name} ({q.Unit})");
             pages.Text($"Letzte Ablesung {q.LatestAt:yyyy-MM-dd HH:mm} UTC · Intervall {q.IntervalDays} Tage · Tagesgrenze {N(q.DailyLimit)}");
             pages.Text(q.Issues.Count == 0 ? "Keine offenen Hinweise im Zeitraum." : string.Join("; ", q.Issues));
             pages.Text("Herkunft: " + string.Join(", ", q.Sources.Select(x => $"{x.Key}: {x.Value}")));
         }
         if (s.Definition.IncludeTheory)
         {
-            pages.Heading("Theoretische Jahresbilanz – Jahresannahmen");
+            pages.Section("Theoretische Jahresbilanz");
+            pages.Note("Jahresannahmen aus dem Anlagenbestand. Diese Werte sind von Messwerten getrennt.");
+            if (s.Theory.Count == 0) pages.Text("Keine Jahresannahmen hinterlegt.");
             foreach (var b in s.Theory)
             {
-                pages.Heading(b.Name); foreach (var t in b.Totals) pages.Text($"{t.Medium}/{t.Unit}/{t.Role}: {N(t.Value)} pro Jahr");
-                foreach (var e in b.Entries) pages.Text($"{e.Building} · {e.Number} {e.Name}: {N(e.Value)} {e.Unit}/Jahr · {e.Source}");
+                pages.Heading(b.Name); foreach (var t in b.Totals) pages.Text($"{Medium(t.Medium)}/{t.Unit}/{t.Role}: {N(t.Value)} pro Jahr");
+                pages.Table(["Gebäude und Anlage","Quelle","Pro Jahr"],[228,158,125], b.Entries.Select(e=>new[]{e.Building+" · "+e.Number+" "+e.Name,e.Source,N(e.Value)+" "+e.Unit}));
                 pages.Text($"{b.Missing.Count} Komponenten ohne Verbrauchsansatz; {b.Covered} Unteransätze durch Gesamtansätze ersetzt.");
             }
         }
         if (s.Definition.IncludeMeasures)
         {
-            pages.Heading("Maßnahmen und Nachweisverzeichnis");
-            foreach (var m in s.Measures) { pages.Text($"{m.Number} {m.Name} · Annahme {N(m.SavingsPercent)} % · {(m.Implemented ? "umgesetzt" : "offen")}"); pages.Text(m.Notes); pages.Text("PDF-Nachweise (Dateinamen zum Datenstand): " + string.Join(", ", m.EvidenceNames)); }
+            pages.Section("Maßnahmen und Nachweise");
+            if (s.Measures.Count==0) pages.Text("Keine Maßnahmen im Verzeichnis.");
+            foreach (var m in s.Measures) { pages.Heading($"{m.Number} {m.Name} · Annahme {N(m.SavingsPercent)} % · {(m.Implemented ? "umgesetzt" : "offen")}"); pages.Text(m.Notes); pages.Text("PDF-Nachweise (Dateinamen zum Datenstand): " + string.Join(", ", m.EvidenceNames)); }
             pages.Text("Nachweisdateien werden im Verzeichnis aufgeführt und nicht in diesen Bericht eingebettet. Eine Umsetzung bestätigt keine rechnerisch nachgewiesene Einsparung.");
         }
-        pages.Heading("Berechnung, Quellen und Archivierung"); pages.Text(s.Analysis.Method);
+        pages.Section("Berechnung und Quellen"); pages.Note($"Erstellt von {report.CreatedBy} am {report.CreatedAt:dd.MM.yyyy HH:mm} UTC"); pages.Text(s.Analysis.Method);
         pages.Text($"Rohdaten: {s.Analysis.Current.Readings.Count} aktuelle und {s.Analysis.Reference.Readings.Count} Vergleichsablesungen einschließlich erforderlicher Randablesungen. Vollständige Zeilen im eingefrorenen JSON-Datenstand und, falls gewählt, Excel-Export. Historische Herkunft Unknown bleibt unbekannt.");
         pages.Text($"Berechnungsversion: {s.CalculationVersion} · Vorlage v{s.Definition.Version}"); pages.Text("SHA-256 des unveränderlichen JSON-Datenstands:"); pages.Text(report.SnapshotHash);
         pages.Text("Berichts-ID: " + report.Id); pages.Finish(); using var stream = new MemoryStream(); pdf.Save(stream, false); return stream.ToArray();
@@ -74,40 +101,26 @@ public static class ReportFiles
     {
         lock (FontLock) { GlobalFontSettings.FontResolver ??= new ReportFontResolver(); }
         using var pdf = new PdfDocument();
-        using var pages = new Pages(pdf, report, report.CreatedAt);
+        using var pages = new Pages(pdf, report, report.CreatedAt, "Kundenaufnahme");
         pages.Title(report.Name);
-        foreach (var line in lines) pages.Text(line);
+        pages.Section("Auftrag und Betreuung");
+        foreach (var line in lines.Take(2)) pages.Text(line);
+        string previous = "";
+        foreach (var line in lines.Skip(2))
+        {
+            var group = line.StartsWith("Messstelle ") ? "Messstellen" :
+                line.StartsWith("Quelle:") || line.StartsWith("Versorgerbeleg ") ? "Quellen und Belege" :
+                line.StartsWith("Übergabe:") || line.StartsWith("Offen:") ? "Übergabe und offene Punkte" : "Standorte und Anlagen";
+            if (previous != group) pages.Section(group);
+            previous = group;
+            pages.Text(line);
+        }
+        pages.Heading("Prüfsumme des Datenstands");
         pages.Text("SHA-256: " + report.SnapshotHash);
         pages.Finish();
         using var stream = new MemoryStream();
         pdf.Save(stream, false);
         return stream.ToArray();
-    }
-    sealed class Pages : IDisposable
-    {
-        readonly PdfDocument pdf; readonly GeneratedReport report; readonly DateTimeOffset asOf; XGraphics? g; double y;
-        readonly XFont normal = new("DejaVuSans", 9); readonly XFont heading = new("DejaVuSans", 13); readonly XFont title = new("DejaVuSans", 21);
-        public Pages(PdfDocument pdf, GeneratedReport report, DateTimeOffset asOf) { this.pdf = pdf; this.report = report; this.asOf = asOf; New(); }
-        void New() { g?.Dispose(); var page = pdf.AddPage(); page.Size = PdfSharp.PageSize.A4; g = XGraphics.FromPdfPage(page); y = 48; g.DrawString("sysDATIQ · Energiebericht", normal, XBrushes.Teal, new XPoint(42, 26)); }
-        void Space(double h) { if (y + h > 775) New(); }
-        public void Title(string value) { Space(60); Wrap(value, title, 27); y += 12; }
-        public void Heading(string value) { Space(58); y += 12; Wrap(value, heading, 20); y += 7; }
-        public void Text(string? value) { if (string.IsNullOrWhiteSpace(value)) return; Wrap(value, normal, 14); y += 5; }
-        void Wrap(string value, XFont font, double step) { foreach (var paragraph in value.Replace("\r", "").Split('\n')) { var line = ""; foreach (var word in paragraph.Split(' ')) { if (g!.MeasureString(line + word, font).Width > 505 && line.Length > 0) { Space(step); g.DrawString(line, font, XBrushes.Black, new XPoint(42, y)); y += step; line = ""; } var pending = word; while (g.MeasureString(pending, font).Width > 505) { var take = Math.Min(60, pending.Length); Space(step); g.DrawString(pending[..take], font, XBrushes.Black, new XPoint(42, y)); y += step; pending = pending[take..]; } line += pending + " "; } Space(step); g!.DrawString(line, font, XBrushes.Black, new XPoint(42, y)); y += step; } }
-        public void Image(XImage image, double w, double h) { Space(h + 12); g!.DrawImage(image, 42, y, w, h); y += h + 12; }
-        public void Chart(List<(string Label, decimal? Value)> values, string unit)
-        {
-            // Bis zu 12 Monatsbalken je Seite, feste Breite und Vektorausgabe.
-            var max = values.Where(v => v.Value.HasValue).Select(v => v.Value!.Value).DefaultIfEmpty(0).Max();
-            foreach (var chunk in values.Chunk(12))
-            {
-                Space(210); var top = y; var width = 500d / chunk.Length;
-                for (var i = 0; i < chunk.Length; i++) { var x = 42 + i * width; var h = max > 0 ? (double)(chunk[i].Value ?? 0) / (double)max * 125 : 0; var barWidth = Math.Min(38, Math.Max(2, width - 9)); g!.DrawRectangle(XBrushes.Teal, x + (width - barWidth) / 2, top + 130 - h, barWidth, h); g.DrawString(chunk[i].Value.HasValue ? N(chunk[i].Value) : "Lücke", new XFont("DejaVuSans", 7), XBrushes.Black, new XPoint(x + (width - barWidth) / 2, top + 145)); g.DrawString(chunk[i].Label, new XFont("DejaVuSans", 7), XBrushes.Black, new XPoint(x + (width - barWidth) / 2, top + 160)); }
-                y = top + 180; Text("Monate · " + unit + " · Lücken werden nicht als Null dargestellt.");
-            }
-        }
-        public void Finish() { g?.Dispose(); g = null; for (var i = 0; i < pdf.PageCount; i++) { using var footer = XGraphics.FromPdfPage(pdf.Pages[i], XGraphicsPdfPageOptions.Append); footer.DrawString($"v{report.Sequence} · {report.Status} · {asOf:yyyy-MM-dd} UTC · Seite {i + 1}/{pdf.PageCount}", new XFont("DejaVuSans", 8), XBrushes.Gray, new XPoint(42, 813)); } }
-        public void Dispose() => g?.Dispose();
     }
     public static byte[] Excel(GeneratedReport r, ReportSnapshot s)
     {

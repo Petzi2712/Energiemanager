@@ -287,6 +287,10 @@ function Editor({
       .map(([label, v, u]) => label + " " + format(v) + " " + u)
       .join(" · "),
   );
+  const gaps = [
+    "title site point source", "basis", "solution target owner due approval done evidence",
+    "start end from to reference actual review result", "decision"
+  ].map((keys,i)=>keys.split(" ").filter(k=>!f[k]?.trim()).map(k=>groups[i][k]));
   const sheet = [
     "sysDATIQ · Maßnahmenblatt",
     customer.name + " · " + f.state,
@@ -572,20 +576,29 @@ function Editor({
         </fieldset>
         {stats[step] && <p className="notice">{stats[step]}</p>}
         {step === 4 && (
-          <p className="subtle">
+          <div>
+            <strong>Vollständigkeit für die Bewertung</strong>
+            {gaps.every(list=>!list.length) ? <p>Alle Pflichtangaben vorhanden. Zeiträume und Wirkung beim Speichern prüfen.</p> :
+              gaps.map((list,i)=>list.length>0 && <p key={i}>
+                <button onClick={()=>{ if(i===2) showImplementation(true); go(i); }}>{steps[i]}</button>{" "}Fehlt noch · {list.join(", ")}
+              </p>)}
+            {f.state==="Bewertet" && (!f.followOwner?.trim() || !f.followDue) && <p>Empfehlung · Zuständigkeit und Wiedervorlage für die nächste Runde ergänzen.</p>}
             Für den Abschluss Status „Bewertet“ wählen und speichern. Das
             Maßnahmenblatt enthält die ausgewählte gespeicherte Fassung.
-          </p>
+          </div>
         )}
         {step === 4 && row.revision > 0 && (
+          <div className="measure-tools">
+          {!dirty && <a href={"/api"+path+"/"+row.id+"/"+row.revision+"/pdf"} download>Maßnahmenblatt als PDF · Version {row.revision}</a>}
           <button
             disabled={dirty}
             onClick={() =>
               download("Massnahme-v" + row.revision + ".txt", sheet)
             }
           >
-            Maßnahmenblatt herunterladen
+            Maßnahmenblatt herunterladen (Text)
           </button>
+          </div>
         )}
         <ErrorBox error={error} />
         <p role="status" className="subtle">

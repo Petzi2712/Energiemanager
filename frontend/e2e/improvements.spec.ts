@@ -49,8 +49,12 @@ test("Druckluft • Entwurf, Vergleich und Nachweis", async ({ page }) => {
   await click("Speichern");
   await expect(page.getByText("Version 2 gespeichert.")).toBeVisible();
   const download = page.waitForEvent("download");
-  await click("Maßnahmenblatt herunterladen");
+  await click("Maßnahmenblatt herunterladen (Text)");
   expect((await download).suggestedFilename()).toContain("v2");
+  const pdf = page.waitForEvent("download");
+  await page.getByRole("link", {name:/Maßnahmenblatt als PDF/}).click();
+  expect((await pdf).suggestedFilename()).toContain("v2.pdf");
+  await expect(page.getByText("Vollständigkeit für die Bewertung")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await field("Gespeicherte Version").selectOption("1");
   await expect(page.getByText(/schreibgeschützt/)).toBeVisible();
