@@ -14,6 +14,11 @@ public class ReportDefinition
     public string Medium { get; set; } = "";
     public DateOnly From { get; set; }
     public DateOnly To { get; set; }
+    public string[] Charts { get; set; } = ["horizontal"];
+    public string ComparisonMode { get; set; } = "previous";
+    public DateOnly? CompareFrom { get; set; }
+    public DateOnly? CompareTo { get; set; }
+    public string Recommendations { get; set; } = "";
     public bool IncludeTheory { get; set; } = true;
     public bool IncludeReadings { get; set; } = true;
     public bool IncludeMeasures { get; set; } = true;
@@ -28,6 +33,9 @@ public partial class AppDbContext
     public DbSet<ReportDefinition> ReportDefinitions => Set<ReportDefinition>();
     static void ConfigureReports(ModelBuilder b)
     {
+        b.Entity<ReportDefinition>().Property(x=>x.Charts).HasDefaultValueSql("ARRAY['horizontal']::text[]");
+        b.Entity<ReportDefinition>().Property(x=>x.ComparisonMode).HasDefaultValue("previous");
+        b.Entity<ReportDefinition>().Property(x=>x.Recommendations).HasDefaultValue("");
         b.Entity<ReportDefinition>().HasQueryFilter(x => x.DeletedAt == null);
         b.Entity<ReportDefinition>().Property(x => x.Version).IsConcurrencyToken();
         b.Entity<ReportDefinition>().HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
@@ -73,6 +81,14 @@ public static class ReportEndpoints
         var sites = await Sites(db, c, customerId); var nodes = await db.Nodes.Where(x => x.CustomerId == customerId && x.IsActive).ToListAsync();
         Require(!string.IsNullOrWhiteSpace(input.Name) && input.Name.Length <= 160 && input.Notes != null && input.Notes.Length <= 4000, "Bezeichnung bis 160 und Hinweise bis 4.000 Zeichen verwenden.");
         Require(input.From >= new DateOnly(1900, 1, 1) && input.To <= new DateOnly(2200, 12, 31) && input.From <= input.To, "Gültigen Berichtszeitraum angeben.");
+        Require(input.Charts is {Length: >= 1 and <= 6} && input.Charts.Distinct().Count() == input.Charts.Length &&
+            input.Charts.All(x=>x is "horizontal" or "vertical" or "line" or "heat" or "pie" or "donut"), "Mindestens eine gültige Diagrammart auswählen, jede höchstens einmal.");
+        Require(input.Recommendations is { Length: <= 4000 }, "Empfehlungen auf 4.000 Zeichen begrenzen.");
+        Require(input.ComparisonMode is "previous" or "custom" or "none", "Vergleichsart prüfen.");
+        if (input.ComparisonMode == "custom")
+            Require(input.CompareFrom >= new DateOnly(1900,1,1) && input.CompareTo <= new DateOnly(2200,12,31) && input.CompareFrom <= input.CompareTo && input.CompareTo.Value.DayNumber-input.CompareFrom.Value.DayNumber<=3660, "Gültigen Vergleichszeitraum bis zehn Jahre angeben.");
+        else input.CompareFrom = input.CompareTo = null;
+        Require(input.From.Year>=1901 && input.To.DayNumber-input.From.DayNumber<=3660, "Berichtszeitraum ab 1901 mit maximal zehn Jahren wählen.");
         Require(input.Medium == "" || MeterService.Media.ContainsKey(input.Medium), "Unbekanntes Medium.");
         Require((input.Pdf || input.Excel) && (input.IncludeTheory || input.IncludeReadings || input.IncludeMeasures), "Mindestens ein Ausgabeformat und einen Inhalt auswählen.");
         var site = nodes.SingleOrDefault(x => x.Id == input.SiteId && x.Kind == "Site");

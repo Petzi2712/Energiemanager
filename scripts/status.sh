@@ -3,6 +3,7 @@
 set -euo pipefail
 backup=$(realpath -m "${1:?Letztes Sicherungsverzeichnis angeben}")
 cd "$(dirname "$0")/.."
+source scripts/active-project.sh
 result=0
 printf 'sysDATIQ Systemprüfung %s\n' "$(date -u +%FT%TZ)"
 for service in web api db storage mail; do

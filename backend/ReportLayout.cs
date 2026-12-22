@@ -12,7 +12,7 @@ public static partial class ReportFiles
     };
     static string Label(Comparison x) => $"{Medium(x.Medium)} · {(x.Direction == "Export" ? "Einspeisung" : "Bezug")}";
 
-    sealed class Pages : IDisposable
+    sealed partial class Pages : IDisposable
     {
         readonly PdfDocument pdf;
         readonly GeneratedReport report;
@@ -37,7 +37,7 @@ public static partial class ReportFiles
             this.kind = kind;
             New();
         }
-        void New()
+        void New(bool continuation=true)
         {
             g?.Dispose();
             var page = pdf.AddPage();
@@ -45,7 +45,8 @@ public static partial class ReportFiles
             g = XGraphics.FromPdfPage(page);
             g.DrawRectangle(teal, Left, 30, 5, 14);
             g.DrawString("sysDATIQ", heading, ink, new XPoint(54,42));
-            RightText(kind.ToUpper(De), bold, teal, Right, 41);
+            var header = continuation && book && chapters.Count>0 ? kind.ToUpper(De)+"    /    "+chapters[^1].Title : kind.ToUpper(De);
+            RightText(header, bold, teal, Right, 41);
             g.DrawLine(new XPen(steel.Color, .5), Left, 55, Right, 55);
             y = 73;
         }
@@ -54,7 +55,16 @@ public static partial class ReportFiles
         void Space(double h) { if (y + h > Bottom) New(); }
         public void Section(string text, bool fresh = false)
         {
-            if (fresh && y > 74) New();
+            if ((book || fresh) && y > 74) New(false);
+            if (book)
+            {
+                chapters.Add((text,pdf.PageCount));
+                g.DrawString((++section).ToString("00"),heading,teal,new XPoint(Left,y+22));
+                g.DrawString(text,new XFont("DejaVuSans",17,XFontStyleEx.Bold),ink,new XPoint(81,y+22));
+                g.DrawRectangle(teal,Left,y+37,28,3);
+                y+=62;
+                return;
+            }
             Space(160);
             y += 9;
             g.DrawRectangle(teal, Left,y,28,21);
@@ -102,9 +112,10 @@ public static partial class ReportFiles
             g.DrawImage(image,Left,y,w,h);
             y += h+12;
         }
-        public void Table(string[] headers, double[] widths, IEnumerable<string[]> rows)
+        public void Table(string[] headers, double[] widths, IEnumerable<string[]> rows, XSolidBrush[]? colors=null)
         {
             var first = true;
+            int rowIndex=0;
             void Header()
             {
                 g.DrawRectangle(ink,Left,y,Right-Left,21);
@@ -140,6 +151,7 @@ public static partial class ReportFiles
                     }
                     y+=13;
                 }
+                if(colors!=null) g.DrawRectangle(colors[rowIndex++],Left,y-13,4,17);
                 y+=4;
                 g.DrawLine(new XPen(steel.Color,.3),Left,y,Right,y);
             }
@@ -165,43 +177,77 @@ public static partial class ReportFiles
             y+=73;
             Note("Die Mengenänderung allein belegt keine Maßnahmenwirkung. Produktionsmenge, Witterung und Betriebszeit können den Vergleich beeinflussen.");
         }
-        public void Chart(AnalysisResult a, Comparison x)
+        readonly List<(string Title,int Page)> chapters = [];
+        bool book;
+        public void Cover(ReportSnapshot snapshot)
         {
-            decimal? Value(AnalysisMonth? m) => m?.Groups.FirstOrDefault(b =>
-                b.Medium == x.Medium && b.Unit == x.Unit && b.Direction == x.Direction)?.Value;
-            var now = a.Current.Months;
-            var then = a.Reference.Months;
-            var max = now.Concat(then).Select(m=>Value(m) ?? 0).DefaultIfEmpty().Max();
-            var count = Math.Max(now.Count,then.Count);
-            for (int i=0;i<count;i++)
+            book=true;
+            var a=snapshot.Analysis;
+            if (snapshot.Logo!=null)
             {
-                if (i==0 || y+30>Bottom)
-                {
-                    Space(67 + Math.Min(count-i,3)*30);
-                    Heading($"Monatsvergleich · {Label(x)} ({x.Unit})");
-                    Note("Oben in Petrol jeweils der Berichtsmonat, darunter der Vergleichsmonat. Strich = kein vollständiger Wert.");
-                    y+=3;
-                }
-                void Bar(AnalysisMonth? month, XSolidBrush brush)
-                {
-                    var v = Value(month);
-                    g.DrawString(month?.Month ?? "–",small,muted,new XPoint(Left,y+9));
-                    g.DrawRectangle(pale,108,y+2,307,7);
-                    if (v>0 && max>0) g.DrawRectangle(brush,108,y+2,307*(double)(v.Value/max),7);
-                    var label = v.HasValue ? N(v) : "–";
-                    if (g.MeasureString(label,small).Width>124) label = v?.ToString("0.######E+0",De) ?? "–";
-                    RightText(label,small,ink,Right-7,y+9);
-                    y+=13;
-                }
-                Bar(now.ElementAtOrDefault(i),teal);
-                Bar(then.ElementAtOrDefault(i),steel);
-                y+=4;
+                using var logo=XImage.FromStream(new MemoryStream(snapshot.Logo));
+                double scale=Math.Min(180/Math.Max(1,logo.PointWidth),65/Math.Max(1,logo.PointHeight));
+                Image(logo,logo.PointWidth*scale,logo.PointHeight*scale);
             }
-            y+=6;
+            y=170;
+            var lines=Lines(string.Join(" ",snapshot.Definition.Name.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)),title,474).ToList();
+            double h=107+lines.Count*31;
+            g.DrawRectangle(ink,Left,y,511,h);
+            g.DrawRectangle(teal,Left,y,6,h);
+            g.DrawString("ENERGIEMANAGEMENT     /     "+report.Status.ToUpper(De),bold,XBrushes.White,new XPoint(63,y+32));
+            y+=72;
+            foreach(var line in lines)
+            {
+                if (line.Length>0) g.DrawString(line,title,XBrushes.White,new XPoint(63,y));
+                y+=31;
+            }
+            g.DrawString($"Berichtszeitraum    {a.Current.From:dd.MM.yyyy}   –   {a.Current.To:dd.MM.yyyy}",normal,XBrushes.White,new XPoint(63,y+6));
+            y+=70;
+            Wrap(snapshot.Customer.Name,heading,ink,20);
+            Note(snapshot.Customer.Address);
+            Heading("Berichtsprofil");
+            var facts = new List<string[]> { new[]{"Kundennummer",snapshot.Customer.Number},
+                new[]{"Auswahl",string.IsNullOrEmpty(snapshot.Definition.Medium) ? "Alle Medien, getrennt" : Medium(snapshot.Definition.Medium)} };
+            if(!string.IsNullOrWhiteSpace(snapshot.ScopeName)) facts.Insert(1, ["Bilanzgrenze",snapshot.ScopeName]);
+            if(!a.Input.WithoutComparison) facts.Add(["Vergleichszeitraum",$"{a.Reference.From:dd.MM.yyyy} – {a.Reference.To:dd.MM.yyyy}"]);
+            facts.Add(["Erstellt von",report.CreatedBy]);
+            facts.Add(["Ausgabe",$"Version {report.Sequence}  ·  {report.CreatedAt:dd.MM.yyyy}"]);
+            Table(["Merkmal","Angabe"],[168,343],facts);
+            Note(snapshot.Motto ?? "");
+        }
+
+        void Contents()
+        {
+            const int perPage=15;
+            var index=chapters[0].Page-1;
+            var extra=(chapters.Count+perPage-1)/perPage;
+            for(int i=0;i<extra;i++)
+            {
+                var page=pdf.Pages.Insert(index+i);
+                page.Size=PdfSharp.PageSize.A4;
+                using var canvas=XGraphics.FromPdfPage(page);
+                canvas.DrawRectangle(teal,Left,42,38,5);
+                canvas.DrawString("Inhaltsverzeichnis",title,ink,new XPoint(Left,90));
+                canvas.DrawString("KAPITEL",small,muted,new XPoint(Left,133));
+                canvas.DrawString("SEITE",small,muted,new XPoint(522,133));
+                int pos=i*perPage;
+                foreach(var item in chapters.Skip(pos).Take(perPage))
+                {
+                    double top=150+(pos%perPage)*39;
+                    int pageNumber=item.Page+extra;
+                    canvas.DrawLine(new XPen(steel.Color,.45),Left,top,Right,top);
+                    canvas.DrawString((++pos).ToString("00"),bold,teal,new XPoint(Left,top+24));
+                    canvas.DrawString(item.Title,heading,ink,new XPoint(86,top+25));
+                    canvas.DrawString(pageNumber.ToString("00"),bold,ink,new XPoint(528,top+24));
+                    page.AddDocumentLink(new PdfRectangle(new XPoint(Left,842-top-39),new XPoint(Right,842-top)),pageNumber);
+                }
+            }
+            foreach(var item in chapters) pdf.Outlines.Add(item.Title,pdf.Pages[item.Page+extra-1]);
         }
         public void Finish()
         {
             g.Dispose();
+            if (book) Contents();
             for (int i=0;i<pdf.PageCount;i++)
             {
                 using var footer = XGraphics.FromPdfPage(pdf.Pages[i],XGraphicsPdfPageOptions.Append);

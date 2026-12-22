@@ -25,10 +25,19 @@ var a = new AnalysisResult(date,new(now.From,now.To,DenominatorSource:"Produktio
     now,prior,[new("Electricity","kWh","Import",n,r,(n/r-1)*100,n/365,r/366,null,null,null,null,n/500000,r/490000)],[],
     "Synthetische Monatswerte für einen Hauptzähler. Der Jahresvergleich berücksichtigt weder Witterung noch Produktionsmix.");
 var snapshot = new ReportSnapshot(new("Musterwerke GmbH","DEMO","Werk Nord · Hannover"),
-    new(){Name="Energiebericht 2025",IncludeTheory=false,Notes="Die Produktion stieg von 490.000 auf 500.000 kg. Der gesunkene Strombezug je Kilogramm ist Anlass, die Wirkung der Druckanpassung separat zu prüfen."},
-    "Demonstration mit Beispieldaten",null,a,[],[new("Druckluft nachts absenken","M-01",5,true,"Prüfprotokoll mit den Schichtzeiten abgleichen.",["Druckverlauf.pdf"])]);
+    new(){Name="Energiebericht 2025",Charts=["vertical","line","heat","horizontal","pie","donut"],Recommendations="Die Wochenendlast der Druckluftanlage im zweiten Quartal erneut messen. Verantwortlich ist die Betriebsleitung.",IncludeTheory=false,Notes="Die Produktion stieg von 490.000 auf 500.000 kg. Der gesunkene Strombezug je Kilogramm ist Anlass, die Wirkung der Druckanpassung separat zu prüfen."},
+    "Demonstration mit Beispieldaten",null,a,[],[new("Druckluft nachts absenken","M-01",5,true,"Prüfprotokoll mit den Schichtzeiten abgleichen.",["Druckverlauf.pdf"])],ScopeName:"Werk Nord / Fertigung");
 report.SnapshotHash=GeneratedReports.Hash(JsonSerializer.SerializeToUtf8Bytes(snapshot,GeneratedReports.Json));
 Save("Energiebericht",ReportFiles.Pdf(report,snapshot));
+var currentOnly = snapshot with {
+    Definition = new() {Name="Verbrauchsprofil 2025",Charts=["heat","donut"],ComparisonMode="none",IncludeTheory=false},
+    Analysis = a with { Input=a.Input with {WithoutComparison=true},Reference=new(now.From,now.To,[],[],[],[],[],[]),
+        Comparisons=[a.Comparisons[0] with {Reference=null,ChangePercent=null,ReferencePerDay=null,ReferencePerProductionUnit=null}] }
+};
+var hash=report.SnapshotHash;
+report.SnapshotHash=GeneratedReports.Hash(JsonSerializer.SerializeToUtf8Bytes(currentOnly,GeneratedReports.Json));
+Save("OhneVergleich",ReportFiles.Pdf(report,currentOnly));
+report.SnapshotHash=hash;
 Save("Massnahmenblatt",ReportFiles.ImprovementPdf(new(){Revision=2,Saved=date,Editor="Team Energie",Id=Guid.NewGuid(),
     Payload=JsonSerializer.Serialize(new{title="Druckluft nachts absenken",siteLabel="Werk Nord · Beispieldaten",state="Bewertet",
     point="Kompressor 2",source="Stromzähler K2 · 2024",annual="80000",total=r.ToString(),output="490000",prior="82800",use="Ja",reason="Hohe Grundlast außerhalb der Produktion",

@@ -35,7 +35,7 @@ public partial class AppDbContext
 }
 public record ReportCustomer(string Name, string Number, string Address);
 public record ReportMeasure(string Name, string Number, decimal SavingsPercent, bool Implemented, string Notes, string[] EvidenceNames);
-public record ReportSnapshot(ReportCustomer Customer, ReportDefinition Definition, string Motto, byte[]? Logo, AnalysisResult Analysis, List<TheoreticalBalance.Balance> Theory, List<ReportMeasure> Measures, string CalculationVersion = "0.8.0/1");
+public record ReportSnapshot(ReportCustomer Customer, ReportDefinition Definition, string Motto, byte[]? Logo, AnalysisResult Analysis, List<TheoreticalBalance.Balance> Theory, List<ReportMeasure> Measures, string CalculationVersion = "0.8.0/1", string ScopeName = "");
 public record GenerateInput(int Version, AnalysisInput? Analysis = null);
 public static class GeneratedReports
 {
@@ -47,9 +47,12 @@ public static class GeneratedReports
         var sites = await Sites(db, c, customerId); var r = await db.GeneratedReports.SingleOrDefaultAsync(x => x.Id == id && x.CustomerId == customerId);
         Require(r != null && r.RequiredSites.All(sites.Contains), "Bericht nicht gefunden oder Standortfreigabe fehlt.", 404); return r!;
     }
-    static void Render(GeneratedReport report, ReportSnapshot snapshot)
+    static void Render(GeneratedReport report, ReportSnapshot snapshot, GeneratedReport? source=null)
     {
-        report.SnapshotJson = JsonSerializer.Serialize(snapshot, Json); report.SnapshotHash = Hash(Encoding.UTF8.GetBytes(report.SnapshotJson));
+        // Do not reserialize old snapshots with new template defaults on release.
+        report.SnapshotJson = source?.SnapshotJson ?? JsonSerializer.Serialize(snapshot, Json);
+        report.SnapshotHash = Hash(Encoding.UTF8.GetBytes(report.SnapshotJson));
+        Require(source == null || source.SnapshotHash == report.SnapshotHash, "Prüfsumme stimmt nicht mit dem archivierten Datenstand überein.",409);
         if (snapshot.Definition.Pdf) report.Pdf = ReportFiles.Pdf(report, snapshot);
         if (snapshot.Definition.Excel) report.Excel = ReportFiles.Excel(report, snapshot);
     }
@@ -68,7 +71,9 @@ public static class GeneratedReports
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var d = await db.ReportDefinitions.AsNoTracking().SingleOrDefaultAsync(x => x.CustomerId == customerId && x.Id == definitionId);
             Require(d != null, "Berichtsvorlage nicht gefunden.", 404); Require(d!.Version == input.Version, "Berichtsvorlage wurde geändert.", 409);
-            var request = (input.Analysis ?? new AnalysisInput(d.From, d.To)) with { From = d.From, To = d.To, SiteId = d.SiteId, BuildingId = d.BuildingId, NodeId = d.NodeId, Medium = d.Medium };
+            var request = (input.Analysis ?? new AnalysisInput(d.From, d.To)) with {
+                WithoutComparison = d.ComparisonMode == "none", CompareFrom = d.CompareFrom, CompareTo = d.CompareTo,
+                From = d.From, To = d.To, SiteId = d.SiteId, BuildingId = d.BuildingId, NodeId = d.NodeId, Medium = d.Medium };
             var analysis = await AnalysisV08.Build(db, c, customerId, request);
             var nodes = await db.Nodes.AsNoTracking().Where(n => n.CustomerId == customerId).ToListAsync();
             var rootId = d.NodeId ?? d.BuildingId ?? d.SiteId;
@@ -81,7 +86,9 @@ public static class GeneratedReports
             var measures = d.IncludeMeasures ? scope.Where(n => n.MeasureImplemented || n.MeasureNotes != "" || n.SavingsPercent > 0).Select(n => new ReportMeasure(n.Name, n.Number, n.SavingsPercent, n.MeasureImplemented, n.MeasureNotes, documents.Where(doc => doc.NodeId == n.Id).Select(doc => doc.Name).ToArray())).ToList() : [];
             var customer = await db.Customers.SingleAsync(x => x.Id == customerId); var branding = await db.Branding.AsNoTracking().SingleAsync();
             if (!d.IncludeReadings) analysis = analysis with { Current = analysis.Current with { Readings = [] }, Reference = analysis.Reference with { Readings = [] } };
-            var snapshot = new ReportSnapshot(new(customer.Name, customer.Number, customer.Address), d, branding.Motto, branding.Logo, analysis, theory, measures);
+            var snapshot = new ReportSnapshot(new(customer.Name, customer.Number, customer.Address), d, branding.Motto, branding.Logo, analysis, theory, measures,
+                ScopeName: rootId.HasValue ? string.Join(" / ", new[] {d.SiteId,d.BuildingId,d.NodeId}
+                    .Where(key=>key!=null).Select(key=>nodes.FirstOrDefault(n=>n.Id==key)?.Name)) : "Gesamter Kunde");
             var report = new GeneratedReport { CustomerId = customerId, DefinitionId = d.Id, Sequence = 1 + (await db.GeneratedReports.Where(r => r.DefinitionId == d.Id).MaxAsync(r => (int?)r.Sequence) ?? 0), Name = d.Name, CreatedBy = c.Current().Name, RequiredSites = analysis.RequiredSites };
             Render(report, snapshot); db.GeneratedReports.Add(report); Security.Audit(db, c, "Bericht.Erstellt", report.Id.ToString(), customerId, JsonSerializer.Serialize(new { report.Sequence, report.SnapshotHash })); await db.SaveChangesAsync(); await tx.CommitAsync(); return Results.Created($"/api/reports/{customerId}/generated/{report.Id}/snapshot", View(report));
         });
@@ -93,7 +100,7 @@ public static class GeneratedReports
             Require(!await db.GeneratedReports.AnyAsync(x => x.ReleasedFrom == id), "Dieser Entwurf wurde bereits freigegeben.", 409);
             var snapshot = JsonSerializer.Deserialize<ReportSnapshot>(original.SnapshotJson, Json)!;
             var r = new GeneratedReport { CustomerId = customerId, DefinitionId = original.DefinitionId, Name = original.Name, Sequence = 1 + (await db.GeneratedReports.Where(x => x.DefinitionId == original.DefinitionId).MaxAsync(x => (int?)x.Sequence) ?? 0), Status = "Freigegeben", CreatedBy = c.Current().Name, ReleasedFrom = id, RequiredSites = original.RequiredSites };
-            Render(r, snapshot); db.GeneratedReports.Add(r); Security.Audit(db, c, "Bericht.Freigegeben", r.Id.ToString(), customerId, JsonSerializer.Serialize(new { input.Reason, original.Id, r.SnapshotHash })); await db.SaveChangesAsync(); await tx.CommitAsync(); return Results.Ok(View(r));
+            Render(r, snapshot, original); db.GeneratedReports.Add(r); Security.Audit(db, c, "Bericht.Freigegeben", r.Id.ToString(), customerId, JsonSerializer.Serialize(new { input.Reason, original.Id, r.SnapshotHash })); await db.SaveChangesAsync(); await tx.CommitAsync(); return Results.Ok(View(r));
         });
         g.MapGet("/{id:guid}/snapshot", async (Guid customerId, Guid id, AppDbContext db, HttpContext c) => Results.Text((await Accessible(db, c, customerId, id)).SnapshotJson, "application/json"));
         g.MapGet("/{id:guid}/{format}", async (Guid customerId, Guid id, string format, AppDbContext db, HttpContext c) =>

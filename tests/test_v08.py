@@ -177,3 +177,34 @@ class ProfessionalV08(unittest.TestCase):
         self.assertEqual(r['current']['quality'][0]['openChecks'],1)
         self.assertEqual(self.req('/api/quality/readings/'+row['id']+'/review','POST',{'version':row['version'],'reason':'Faktor und Registerstand geprüft'})[0],200)
         self.assertEqual(self.analysis(areaM2=0.000000001,denominatorSource='Ungültige winzige Fläche')[0],400)
+
+    def test_report_chart_settings_and_custom_comparison(self):
+        self.measured()
+        charts=['heat','vertical','line','horizontal','donut','pie']
+        d=self.definition(charts=charts,comparisonMode='custom',compareFrom='2024-01-02',compareTo='2024-01-24')
+        code,r=self.generate(d)
+        self.assertEqual(code,201,r)
+        snapshot=json.loads(self.raw(r['id'],'snapshot'))
+        self.assertEqual(snapshot['definition']['charts'],charts)
+        self.assertEqual(snapshot['analysis']['reference']['from'],'2024-01-02')
+        self.assertEqual(snapshot['analysis']['reference']['to'],'2024-01-24')
+        for change in [dict(charts=[]),dict(charts=['bad']),dict(charts=['heat','heat']),
+                       dict(comparisonMode='custom',compareTo=None),dict(comparisonMode='bad')]:
+            code,_=self.req('/api/reports/'+self.cid+'/'+d['id'],'PUT',d|change)
+            self.assertEqual(code,400,change)
+
+    def test_report_without_reference(self):
+        self.measured()
+        d=self.definition(charts=['line','pie','donut','heat','vertical','horizontal'],comparisonMode='none')
+        code,r=self.generate(d)
+        self.assertEqual(code,201,r)
+        snapshot=json.loads(self.raw(r['id'],'snapshot'))
+        self.assertTrue(snapshot['analysis']['input']['withoutComparison'])
+        self.assertEqual(snapshot['analysis']['reference']['months'],[])
+        self.assertEqual(snapshot['analysis']['reference']['readings'],[])
+        self.assertIsNone(snapshot['analysis']['comparisons'][0]['reference'])
+        with zipfile.ZipFile(io.BytesIO(self.raw(r['id'],'xlsx'))) as z:
+            wb=z.read('xl/workbook.xml')
+            self.assertNotIn(b'Vergleich',wb)
+            self.assertNotIn(b'Referenz',wb)
+        self.assertTrue(self.raw(r['id'],'pdf').startswith(b'%PDF'))

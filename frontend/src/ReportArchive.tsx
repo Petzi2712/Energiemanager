@@ -1,3 +1,4 @@
+import {modes} from "./Monthly";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, download, type Session } from "./api";
@@ -37,7 +38,7 @@ export function ReportArchive({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [notice, setNotice] = useState(""),
-    [preview, setPreview] = useState<{ analysis: AnalysisResult } | { lines:string[] } | null>(null),
+    [preview, setPreview] = useState<{ analysis: AnalysisResult;definition?:Definition } | { lines:string[] } | null>(null),
     [release, setRelease] = useState<Report | null>(null),
     [reason, setReason] = useState("");
   const q = useQuery({
@@ -95,19 +96,7 @@ export function ReportArchive({
                 setSelected(e.target.value);
                 const d = definitions.find((x) => x.id === e.target.value);
                 if (d) {
-                  const yearBefore = (v: string) => {
-                    const [y, m, day] = v.split("-").map(Number);
-                    const date = new Date(y - 1, m - 1, day);
-                    if (date.getMonth() !== m - 1) date.setDate(0);
-                    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-                  };
-                  setForm({
-                    ...initialAnalysis(),
-                    from: d.from,
-                    to: d.to,
-                    compareFrom: yearBefore(d.from),
-                    compareTo: yearBefore(d.to),
-                  });
+                  setForm({...initialAnalysis(), from:d.from,to:d.to,comparisonMode:d.comparisonMode});
                 }
               }}
             >
@@ -123,9 +112,9 @@ export function ReportArchive({
             <>
               <p>
                 Zeitraum und Anlagenumfang kommen aus Vorlage v
-                {definition.version}.
+                {definition.version} · {modes[definition.comparisonMode]} {definition.comparisonMode==="custom"&&definition.compareFrom+" – "+definition.compareTo}
               </p>
-              <ComparisonFields dates={false} value={form} onChange={setForm} />
+              <ComparisonFields dates={false} value={{...form,comparisonMode:definition.comparisonMode}} onChange={setForm} />
             </>
           )}
           <button disabled={busy || !definition} className="primary">
@@ -232,7 +221,7 @@ export function ReportArchive({
           title="Archivierter Datenstand"
           onClose={() => setPreview(null)}
         >
-          {"lines" in preview ? preview.lines.map((line,i)=><p key={i}>{line}</p>) : <AnalysisDisplay data={preview.analysis} />}
+          {"lines" in preview ? preview.lines.map((line,i)=><p key={i}>{line}</p>) : <AnalysisDisplay data={preview.analysis} chart={preview.definition?.charts?.[0]} />}
         </Dialog>
       )}
       {release && (

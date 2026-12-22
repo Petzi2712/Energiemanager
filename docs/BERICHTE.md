@@ -1,4 +1,6 @@
-# Berichte – Version 0.8
+# Berichte – Version 1.2
+
+[Diagramme, Vergleichszeiträume und PDF-Beispiele](VERSION-1.2.md)
 
 Unter „Berichte“ werden individuelle Vorlagen dauerhaft gespeichert. Den Kunden in der fixierten Kopfzeile wählen. Die Systemadministration kann Vorlagen anlegen, ändern und mit Begründung löschen; freigegebene Benutzer sehen passende Vorlagen.
 

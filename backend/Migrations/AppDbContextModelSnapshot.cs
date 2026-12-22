@@ -999,6 +999,24 @@ namespace Energy.Api.Migrations
                     b.Property<Guid?>("BuildingId")
                         .HasColumnType("uuid");
 
+                    b.PrimitiveCollection<string[]>("Charts")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("ARRAY['horizontal']::text[]");
+
+                    b.Property<DateOnly?>("CompareFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("CompareTo")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ComparisonMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("previous");
+
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid");
 
@@ -1037,6 +1055,12 @@ namespace Energy.Api.Migrations
 
                     b.Property<bool>("Pdf")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("Recommendations")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("");
 
                     b.Property<Guid?>("SiteId")
                         .HasColumnType("uuid");

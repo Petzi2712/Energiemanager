@@ -26,7 +26,7 @@ public partial class AppDbContext
 public record AnalysisInput(DateOnly From, DateOnly To, DateOnly? CompareFrom = null, DateOnly? CompareTo = null,
     Guid? SiteId = null, Guid? BuildingId = null, Guid? NodeId = null, string Medium = "",
     decimal? AreaM2 = null, decimal? ReferenceAreaM2 = null, decimal? OperatingHours = null, decimal? ReferenceOperatingHours = null,
-    decimal? ProductionUnits = null, decimal? ReferenceProductionUnits = null, string DenominatorSource = "");
+    decimal? ProductionUnits = null, decimal? ReferenceProductionUnits = null, string DenominatorSource = "", bool WithoutComparison = false);
 public record AnalysisGroup(string Medium, string Unit, string Direction, decimal? Value, decimal? Available, decimal Coverage, bool Estimated, int Meters, decimal Days);
 public record AnalysisMonth(string Month, List<AnalysisGroup> Groups);
 public record RawReading(Guid Id, Guid PointId, string Meter, Guid InstallationId, DateTimeOffset At, decimal Value, decimal Factor, string Source, string Status, int Version, bool IsRollover, decimal? RegisterLimit, bool Reviewed, string ReviewNote, bool NeedsReview);
@@ -53,10 +53,13 @@ public static class AnalysisV08
     }
     public static async Task<AnalysisResult> Build(AppDbContext db, HttpContext c, Guid customerId, AnalysisInput input)
     {
+        if (input.WithoutComparison)
+            input = input with { CompareFrom=null, CompareTo=null, ReferenceAreaM2=null, ReferenceOperatingHours=null, ReferenceProductionUnits=null };
         Validate(input);
         var a = await MeterAnalytics.Load(db, c, customerId, input.NodeId, input.SiteId, input.BuildingId, input.Medium, input.From, input.To, 200);
-        var b = await MeterAnalytics.Load(db, c, customerId, input.NodeId, input.SiteId, input.BuildingId, input.Medium, input.CompareFrom ?? input.From.AddYears(-1), input.CompareTo ?? input.To.AddYears(-1), 200);
-        var current = await Period(db, a); var reference = await Period(db, b);
+        var b = input.WithoutComparison ? null : await MeterAnalytics.Load(db, c, customerId, input.NodeId, input.SiteId, input.BuildingId, input.Medium, input.CompareFrom ?? input.From.AddYears(-1), input.CompareTo ?? input.To.AddYears(-1), 200);
+        var current = await Period(db, a); var reference = b == null
+            ? new AnalysisPeriod(input.From,input.To,[],[],[],[],[],[]) : await Period(db, b);
         static decimal? Divide(decimal? value, decimal? denominator) { try { return value.HasValue && denominator > 0 ? value / denominator : null; } catch (OverflowException) { return null; } }
         static decimal? Change(decimal? value,decimal? reference) { try { return reference>0 && value.HasValue ? (value-reference)/reference*100 : null; } catch (OverflowException) { return null; } }
         var keys = current.Groups.Concat(reference.Groups).Select(g => (g.Medium, g.Unit, g.Direction)).Distinct();
@@ -68,7 +71,7 @@ public static class AnalysisV08
                 k.Unit == "kWh" ? Divide(x?.Value, input.OperatingHours) : null, k.Unit == "kWh" ? Divide(y?.Value, input.ReferenceOperatingHours) : null,
                 k.Unit == "kWh" ? Divide(x?.Value, input.ProductionUnits) : null, k.Unit == "kWh" ? Divide(y?.Value, input.ReferenceProductionUnits) : null);
         }).ToList();
-        var required = a.Nodes.Where(n => a.ScopeNodes.Contains(n.Id)).Select(n => SiteOf(n, a.Nodes)).Concat(a.Assignments.Concat(b.Assignments).Where(t => a.Sites.Contains(t.SiteId)).Select(t => t.SiteId)).Distinct().ToArray();
+        var required = a.Nodes.Where(n => a.ScopeNodes.Contains(n.Id)).Select(n => SiteOf(n, a.Nodes)).Concat(a.Assignments.Concat(b?.Assignments ?? []).Where(t => a.Sites.Contains(t.SiteId)).Select(t => t.SiteId)).Distinct().ToArray();
         return new(a.AsOf, input, current, reference, comparisons, required, Method);
     }
     static ConsumptionEndpoints.Amount Amount(MeterAnalytics d, Guid id, bool roots, DateOnly? from = null, DateOnly? to = null)

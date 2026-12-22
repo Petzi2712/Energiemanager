@@ -1,3 +1,4 @@
+import { ChartList, PeriodPreset, modes, charts, type Chart, type Mode } from "./Monthly";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Session } from "./api";
@@ -17,6 +18,11 @@ export type Definition = {
   medium: string;
   from: string;
   to: string;
+  charts: Chart[];
+  comparisonMode: Mode;
+  compareFrom: string|null;
+  compareTo: string|null;
+  recommendations: string;
   includeTheory: boolean;
   includeReadings: boolean;
   includeMeasures: boolean;
@@ -112,6 +118,8 @@ export function Reports({
                       .join(" · ")}
                   </dd>
                 </div>
+                <div><dt>Vergleich</dt><dd>{modes[item.comparisonMode]}{item.comparisonMode==="custom"&&" · "+item.compareFrom+" – "+item.compareTo}</dd></div>
+                {item.pdf&&<div><dt>Diagramme</dt><dd>{item.charts.map(k=>charts[k]).join(" · ")}</dd></div>}
               </dl>
               <p>
                 {[
@@ -208,6 +216,9 @@ function ReportForm({
       medium: "",
       from: `${today.getFullYear()}-01-01`,
       to: localDate,
+      charts: ["horizontal"],
+      comparisonMode: "previous",
+      compareFrom:null, compareTo:null, recommendations:"",
       includeTheory: true,
       includeReadings: true,
       includeMeasures: true,
@@ -341,11 +352,14 @@ function ReportForm({
               ))}
             </select>
           </Field>
+        </div>
+        <PeriodPreset apply={(from,to)=>setForm({...form,from,to})}/>
+        <div className="form-grid">
           <Field label="Berichtszeitraum von">
             <input
               type="date"
               required
-              min="1900-01-01"
+              min="1901-01-01"
               max="2200-12-31"
               value={form.from}
               onChange={(e) => setForm({ ...form, from: e.target.value })}
@@ -362,6 +376,19 @@ function ReportForm({
             />
           </Field>
         </div>
+        <Field label="Vergleich für die Vorlage">
+          <select value={form.comparisonMode} onChange={e=>setForm({...form,comparisonMode:e.target.value as Mode})}>
+            {Object.entries(modes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+        {form.comparisonMode==="custom"&&<div className="form-grid">
+          <Field label="Vergleich von"><input type="date" required min="1900-01-01" value={form.compareFrom??""} onChange={e=>setForm({...form,compareFrom:e.target.value})}/></Field>
+          <Field label="Vergleich bis"><input type="date" required min={form.compareFrom||"1900-01-01"} value={form.compareTo??""} onChange={e=>setForm({...form,compareTo:e.target.value})}/></Field>
+        </div>}
+        {form.pdf&&<><ChartList value={form.charts} onChange={charts=>setForm({...form,charts})}/>
+        <Field label="Empfehlungen für das Schlusskapitel" help="Optional. Ihre Empfehlungen ergänzen die automatisch abgeleiteten Prüfpunkte.">
+          <textarea maxLength={4000} value={form.recommendations} onChange={e=>setForm({...form,recommendations:e.target.value})}/>
+        </Field></>}
         <fieldset>
           <legend>Inhalte und Ausgabe</legend>
           {(

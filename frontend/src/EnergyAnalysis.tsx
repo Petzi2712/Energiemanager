@@ -1,9 +1,11 @@
+import {Monthly,ChartChoice,modes,PeriodPreset,type Chart,type Mode} from "./Monthly";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Session } from "./api";
 import { Field, ErrorBox } from "./ui";
 import { media, type Tree } from "./technical/types";
 export type AnalysisInput = {
+  comparisonMode?: Mode;
   from: string;
   to: string;
   compareFrom: string;
@@ -32,6 +34,7 @@ export function initialAnalysis(): AnalysisInput {
   const oldStart = new Date(start);
   oldStart.setFullYear(oldStart.getFullYear() - 1);
   return {
+    comparisonMode:"previous",
     from: fmt(start),
     to: end,
     compareFrom: fmt(oldStart),
@@ -112,6 +115,7 @@ type Comparison = {
   referencePerProductionUnit: number | null;
 };
 export type AnalysisResult = {
+  input?: {withoutComparison?:boolean};
   asOf: string;
   current: Period;
   reference: Period;
@@ -133,6 +137,9 @@ export function ComparisonFields({
 }) {
   return (
     <>
+        {dates&&<Field label="Vergleichszeitraum"><select value={value.comparisonMode??"custom"} onChange={e=>onChange({...value,comparisonMode:e.target.value as Mode})}>
+           {Object.entries(modes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+        </select></Field>}
       <div className="form-grid">
         {(dates
           ? [
@@ -141,7 +148,7 @@ export function ComparisonFields({
             ]
           : []
         )
-          .concat([
+          .concat(!dates || (value.comparisonMode??"custom")!=="custom"?[]:[
             ["compareFrom", "Vergleich von"],
             ["compareTo", "Vergleich bis"],
           ])
@@ -170,7 +177,7 @@ export function ComparisonFields({
             ["referenceOperatingHours", "Betriebsstunden Vergleich"],
             ["productionUnits", "Produktionseinheiten aktuell"],
             ["referenceProductionUnits", "Produktionseinheiten Vergleich"],
-          ].map(([key, label]) => (
+          ].filter(([key])=>value.comparisonMode!=="none"||!key.startsWith("reference")).map(([key, label]) => (
             <Field
               label={label}
               key={key}
@@ -210,13 +217,16 @@ export function ComparisonFields({
 }
 export function AnalysisDisplay({
   data,
+  chart="vertical",
   admin = false,
   onReviewed,
 }: {
   data: AnalysisResult;
+  chart?: Chart;
   admin?: boolean;
   onReviewed?: () => void;
 }) {
+  const compare=!data.input?.withoutComparison;
   const [error, setError] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
     [review, setReview] = useState<Raw | null>(null),
@@ -226,8 +236,8 @@ export function AnalysisDisplay({
       <ErrorBox error={error} />
       <p className="subtle">
         Datenstand: {new Date(data.asOf).toLocaleString("de-DE")} ·
-        Prozentänderungen beziehen sich auf die ausgewählten Gesamtzeiträume.
-        Bei unterschiedlicher Länge Werte je Tag vergleichen.
+        {data.current.from} – {data.current.to}
+        {compare&&" · Vergleich "+data.reference.from+" – "+data.reference.to+". Bei unterschiedlicher Länge Werte je Tag vergleichen."}
       </p>
       <div className="analysis-cards">
         {data.comparisons.map((c) => (
@@ -246,38 +256,36 @@ export function AnalysisDisplay({
                   {number(c.current)} {c.unit}
                 </strong>
               </div>
-              <div>
+              {compare&&<div>
                 <small>Vergleich</small>
                 <strong>
                   {number(c.reference)} {c.unit}
                 </strong>
-              </div>
+              </div>}
             </div>
-            <p>
+            {compare&&<p>
               Änderung: <b>{number(c.changePercent)} %</b>
-            </p>
+            </p>}
             <p>
-              Je 24 Stunden: {number(c.currentPerDay)} /{" "}
-              {number(c.referencePerDay)} {c.unit}
+              Je 24 Stunden: {number(c.currentPerDay)}{compare&&" / "+number(c.referencePerDay)} {c.unit}
             </p>
             <dl className="detail-grid">
               <div>
-                <dt>kWh/m² (aktuell / Vergleich)</dt>
+                <dt>kWh/m²{compare&&" (aktuell / Vergleich)"}</dt>
                 <dd>
-                  {number(c.perArea)} / {number(c.referencePerArea)}
+                  {number(c.perArea)}{compare&&" / "+number(c.referencePerArea)}
                 </dd>
               </div>
               <div>
                 <dt>kWh/Betriebsstunde</dt>
                 <dd>
-                  {number(c.perHour)} / {number(c.referencePerHour)}
+                  {number(c.perHour)}{compare&&" / "+number(c.referencePerHour)}
                 </dd>
               </div>
               <div>
                 <dt>kWh/Produktionseinheit</dt>
                 <dd>
-                  {number(c.perProductionUnit)} /{" "}
-                  {number(c.referencePerProductionUnit)}
+                  {number(c.perProductionUnit)}{compare&&" / "+number(c.referencePerProductionUnit)}
                 </dd>
               </div>
             </dl>
@@ -298,7 +306,7 @@ export function AnalysisDisplay({
             <MonthChart
               current={data.current}
               reference={data.reference}
-              group={c}
+              group={c} compare={compare} chart={chart}
             />
           </article>
         ))}
@@ -453,8 +461,9 @@ export function AnalysisDisplay({
 function MonthChart({
   current,
   reference,
-  group,
+  group, compare, chart,
 }: {
+  compare:boolean; chart:Chart;
   current: Period;
   reference: Period;
   group: Comparison;
@@ -470,52 +479,7 @@ function MonthChart({
             g.direction === group.direction,
         )?.value ?? null,
     }));
-  const [selected, select] = useState<number | null>(null);
-  const a = amount(current),
-    b = amount(reference);
-  const count = Math.max(a.length, b.length);
-  const max = Math.max(1, ...a.concat(b).map((x) => x.value ?? 0));
-  return (
-    <div className="monthly-comparison">
-      <p>
-        <span className="chart-key current" /> Aktuell{" "}
-        <span className="chart-key reference" /> Vergleich · Monate nach
-        Reihenfolge des Zeitraums
-      </p>
-      <p className="month-readout" aria-live="polite">
-        {selected == null || selected >= count ? "Monat auswählen, um beide Werte zu sehen." :
-          [a[selected], b[selected]].map((x,j) =>
-            <span key={j}>{j ? "Vergleich" : "Aktuell"} · {x?.label ?? "–"} · {x?.value == null ? "kein Wert" : number(x.value)+" "+group.unit}</span>)}
-      </p>
-      <div className="month-grid">
-        {Array.from({ length: count }, (_, i) => (
-          <button type="button" key={i} className="month-pair"
-            aria-pressed={selected === i}
-            aria-label={[a[i],b[i]].map((x,j)=>(j ? "Vergleich " : "Aktuell ")+(x?.label ?? "–")+" "+(x?.value == null ? "kein Wert" : number(x.value)+" "+group.unit)).join(", ")}
-            onMouseEnter={()=>select(i)} onClick={()=>select(i)} onFocus={()=>select(i)}>
-            <span className="month-bars" aria-hidden="true">
-              {[a[i], b[i]].map((x, j) => (
-                <span key={j} className={x?.value == null ? "month-bar missing" : "month-bar "+(j ? "reference" : "current")}
-                  style={{height: x?.value == null ? "0px" : x.value === 0 ? 0 : Math.max(1,x.value/max*120)+"px"}} />
-              ))}
-            </span>
-            <small>{a[i]?.label || "—"}<br />{b[i]?.label || "—"}</small>
-          </button>
-        ))}
-      </div>
-      <details>
-        <summary>Monatswerte in {group.unit} anzeigen</summary>
-        <div style={{overflowX:"auto"}}><table>
-          <thead><tr><th>Monat</th><th>Aktuell</th><th>Monat</th><th>Vergleich</th></tr></thead>
-          <tbody>{Array.from({length:count},(_,i)=><tr key={i}>
-            <td>{a[i]?.label ?? "–"}</td><td>{a[i]?.value == null ? "–" : number(a[i].value)}</td>
-            <td>{b[i]?.label ?? "–"}</td><td>{b[i]?.value == null ? "–" : number(b[i].value)}</td>
-          </tr>)}</tbody>
-        </table></div>
-        <small>Ein Strich bedeutet, dass kein vollständiger Wert vorliegt.</small>
-      </details>
-    </div>
-  );
+  return <Monthly chart={chart} compare={compare} a={amount(current)} b={compare?amount(reference):[]} unit={group.unit}/>;
 }
 export function EnergyAnalysis({
   customerId,
@@ -524,6 +488,7 @@ export function EnergyAnalysis({
   customerId: string;
   session: Session;
 }) {
+  const [chart,setChart]=useState<Chart>("vertical");
   const [form, setForm] = useState(initialAnalysis),
     [request, setRequest] = useState<AnalysisInput | null>(null);
   const tree = useQuery({
@@ -534,7 +499,10 @@ export function EnergyAnalysis({
   const result = useQuery({
     queryKey: ["energy-analysis", customerId, request],
     queryFn: () =>
-      api<AnalysisResult>(`/analysis/${customerId}`, "POST", request),
+      api<AnalysisResult>(`/analysis/${customerId}`, "POST", {
+        ...request,withoutComparison:request?.comparisonMode==="none",
+        ...(request?.comparisonMode && request.comparisonMode!=="custom"?{compareFrom:null,compareTo:null}:{}),
+      }),
     enabled: !!customerId && !!request,
     retry: false,
   });
@@ -609,8 +577,10 @@ export function EnergyAnalysis({
               </select>
             </Field>
           </div>
+          <PeriodPreset apply={(from,to)=>setForm({...form,from,to,comparisonMode:form.comparisonMode??"previous"})}/>
           <ComparisonFields value={form} onChange={setForm} />
         </details>
+        <ChartChoice value={chart} onChange={setChart}/>
         <button className="primary" disabled={result.isFetching || !customerId}>
           {result.isFetching ? "Berechnung läuft …" : "Auswertung berechnen"}
         </button>
@@ -618,7 +588,7 @@ export function EnergyAnalysis({
       <ErrorBox error={tree.error || result.error} />
       {result.data && (
         <AnalysisDisplay
-          data={result.data}
+          key={result.data.asOf} data={result.data} chart={chart}
           admin={session.role === "SystemAdmin"}
           onReviewed={() => void result.refetch()}
         />

@@ -74,6 +74,7 @@ for (const width of [1440, 390])
       .getByLabel("Kundenauswahl", { exact: true })
       .selectOption(customer.id);
     await nav(page, width, "Auswertungen");
+    await page.getByLabel("Vergleichszeitraum",{exact:true}).selectOption("custom");
     for (const [label, value] of [
       ["Zeitraum von", "2025-01-01"],
       ["Zeitraum bis", "2025-01-31"],
@@ -120,7 +121,27 @@ for (const width of [1440, 390])
       path: `../artifacts/v08/auswertungen-${width}.png`,
       fullPage: true,
     });
+    for (const chart of ["horizontal","heat","line","pie","donut","vertical"]) {
+      await page.getByLabel("Diagrammart",{exact:true}).selectOption(chart);
+      await expect(page.locator(".monthly-comparison")).toHaveAttribute("data-chart",chart);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThan(3);
+    }
+    await page.getByLabel("Vergleichszeitraum",{exact:true}).selectOption("none");
+    await page.getByRole("button",{name:"Auswertung berechnen"}).click();
+    await expect(page.locator(".comparison-numbers")).not.toContainText("Vergleich");
     await nav(page, width, "Berichte");
+    await page.getByRole("button",{name:"Vorlage bearbeiten"}).click();
+    const modal=page.getByRole("dialog");
+    await modal.getByLabel("Vergleich für die Vorlage",{exact:true}).selectOption("none");
+    await modal.getByRole("button",{name:/^\+ Heatmap/}).click();
+    await modal.getByRole("button",{name:"Heatmap nach oben"}).click();
+    await modal.getByRole("button",{name:"Berichtsvorlage speichern"}).click();
+    await expect(modal).toHaveCount(0);
+    await expect(page.locator(".reports-panel")).toContainText("Heatmap · Balken");
+    await page.getByRole("button",{name:"Vorlage bearbeiten"}).click();
+    await modal.getByLabel("Vergleich für die Vorlage",{exact:true}).selectOption("previous");
+    await modal.getByRole("button",{name:"Berichtsvorlage speichern"}).click();
+    await expect(modal).toHaveCount(0);
     await page
       .getByLabel("Vorlage für Berichtserstellung", { exact: true })
       .selectOption(definition.id);

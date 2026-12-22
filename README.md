@@ -1,8 +1,14 @@
-# sysDATIQ – Anlagen, Zähler und Fuhrpark (v1.1.0)
+# sysDATIQ – Anlagen, Zähler und Fuhrpark (v1.2.0)
 
 Die technische Kunden- und Zählerverwaltung aus deinem Masterprompt: eine echte Webanwendung mit React, ASP.NET Core 10 und PostgreSQL. Daten werden dauerhaft gespeichert. Der vollständige Masterprompt liegt in [docs/MASTERPROMPT.original.md](docs/MASTERPROMPT.original.md).
 
 Ansichten der geprüften Anwendung: [Version 0.3 Desktop mit Darkmodus und Verbrauchsdiagramm](docs/screenshots/verbrauch-dark-desktop.png) · [Smartphone](docs/screenshots/verbrauch-dark-smartphone.png).
+
+## Version 1.2 – Energieberichte und Software-Updates
+
+[Berichtsvorlagen, erstes Update und Rollback](docs/VERSION-1.2.md) · [Jahresvergleich (PDF)](docs/muster/Energiebericht.pdf) · [Ohne Vergleich (PDF)](docs/muster/OhneVergleich.pdf)
+
+Bei verwalteten Updates die Anwendung über Update-Start.cmd im bisherigen Projektordner starten. Der Helfer verwendet ein separates Compose-Projekt für den jeweils neuen Datenstand.
 
 ## Version 1.1 – Energieberichte und Managementbewertung
 
@@ -111,9 +117,11 @@ Zusätzlich zur Benutzer- und Kundenverwaltung enthält Version 0.7:
 
 Arbeitsabläufe und fachliche Grenzen stehen in [docs/KATASTER.md](docs/KATASTER.md). Die neue Jahresbilanz und die Excel-Schritte sind in [docs/BILANZ-UND-EXCEL.md](docs/BILANZ-UND-EXCEL.md) beschrieben. Die speicherbaren Berichtsvorlagen stehen in [docs/BERICHTE.md](docs/BERICHTE.md). Jahresverbrauch und KI-Prompt sind in [docs/VERBRAUCH-UND-KI-PROMPT.md](docs/VERBRAUCH-UND-KI-PROMPT.md) beschrieben.
 
-**Noch nicht enthalten:** Tank-/Ladevorgänge und Fuhrparkauswertungen, Versorgerrechnungen und Tarife, umfangreiche Berichtskonfiguration, PDF-/Excel-Auswertungsberichte, PDCA, kaufmännische Vorgänge, automatische Erinnerungen, automatische Schnittstellen-/Zeitreihenimporte und KI. Diese Module bleiben weitere Ausbaustufen des Masterprompts.
+**Noch nicht enthalten:** Tank-/Ladevorgänge und Fuhrparkauswertungen, Versorgerrechnungen und Tarife, kaufmännische Vorgänge, automatische Schnittstellen-/Zeitreihenimporte und KI. Diese Module bleiben weitere Ausbaustufen des Masterprompts.
 
 ## Vorhandene Installation aktualisieren
+
+Für eine bestehende 1.1-Installation mit Rückwechsel zuerst die [Anleitung zum Update-Helfer](docs/VERSION-1.2.md) beachten. Die folgenden manuellen Befehle gelten ausschließlich für nicht verwaltete Installationen und erstellen keinen Rollback-Stand.
 
 Zuerst eine Datenbanksicherung erstellen (siehe unten). Im bestehenden Projektordner:
 
@@ -124,7 +132,7 @@ docker compose -p sysdatiq up --build --force-recreate -d --wait
 
 Falls du bisher ZIP-Dateien verwendest: Die neuen Quelldateien in **denselben Projektordner** übernehmen; die bestehende `.env` behalten und anschließend denselben Compose-Befehl ausführen. In der `.env` bleiben `COMPOSE_PROJECT_NAME=sysdatiq`, `APP_PORT=8080` und die bisherigen Datenbankwerte erhalten. Der Projektname muss der bestehenden Installation entsprechen; er bestimmt die verwendeten Volumes.
 
-Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 10` und `version: "1.1.0"`.
+Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 10` und `version: "1.2.0"`.
 
 Die neue Migration ergänzt die vorhandene Datenbank. Kunden, Benutzer, Passwörter und bisherige Daten bleiben erhalten. Das persistente `blob_data`-Volume enthält private Dateien. **Kein `down -v` zum Aktualisieren verwenden.** Bereits vorhandene Kataster- und Messdaten werden übernommen. Ein Upgrade aus Phase 1 beginnt mit einem leeren technischen Kataster, das über die Oberfläche aufgebaut wird. Die umfangreiche Demo-Struktur wird ausschließlich bei einer neuen, leeren Demo-Datenbank erzeugt.
 
