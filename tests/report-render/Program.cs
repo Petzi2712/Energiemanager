@@ -47,6 +47,14 @@ Save("Massnahmenblatt",ReportFiles.ImprovementPdf(new(){Revision=2,Saved=date,Ed
     evidence="Druckverlauf.pdf",start="2025-01-01",end="2025-01-31",from="2025-03-01",to="2025-03-31",reference="6800",actual="6460",
     review="Schichtplan berücksichtigt. Keine zusätzlichen Stillstände.",result="Belegt",decision="Regel beibehalten und im Sommer erneut prüfen.",followOwner="Energieteam",followDue="2025-07-01"})},"Musterwerke GmbH"));
 Save("Aufnahme",ReportFiles.IntakePdf(report,["Musterkunde","Aufnahme","Standort A","Messstelle 1","Übergabe: Protokoll",new string('W',2000)]));
+// Exercise two directory pages and the same uploaded logo on every page.
+var many = currentOnly with {
+    Logo = File.ReadAllBytes("frontend/e2e/fixtures/meter.png"),
+    Analysis = currentOnly.Analysis with {
+        Comparisons = Enumerable.Range(1,24).Select(i=>currentOnly.Analysis.Comparisons[0] with {Medium=$"Medium {i}"}).ToList()
+    }
+};
+Save("VieleKapitel",ReportFiles.Pdf(report,many));
 now.Months[0].Groups.Clear();
 now.Months[1].Groups[0]=now.Groups[0] with {Value=0};
 now.Months.AddRange(now.Months.ToArray().Concat(now.Months.ToArray()));

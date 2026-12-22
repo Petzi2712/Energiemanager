@@ -113,7 +113,7 @@ class ApiIntegration(unittest.TestCase):
         self.assertFalse(self.admin.req('/api/auth/me')[1]['mustChangePassword'])
 
     def test_02_database_health(self):
-        self.assertEqual(Client().req('/api/health'), (200, {'status': 'ok', 'phase': 10, 'version': '1.2.0'}))
+        self.assertEqual(Client().req('/api/health'), (200, {'status': 'ok', 'phase': 10, 'version': '1.2.1'}))
 
     def test_03_anonymous_denied(self):
         self.assertEqual(Client().req('/api/customers/')[0], 401)

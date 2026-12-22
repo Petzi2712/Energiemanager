@@ -20,7 +20,7 @@ public static partial class ReportFiles
     {
         lock (FontLock) { if (GlobalFontSettings.FontResolver == null) GlobalFontSettings.FontResolver = new ReportFontResolver(); }
         using var pdf = new PdfDocument(); pdf.Info.Title = s.Definition.Name; pdf.Info.Author = "sysDATIQ"; pdf.Info.Subject = $"{report.Status} v{report.Sequence} – Datenstand {s.Analysis.AsOf:O}";
-        using var pages = new Pages(pdf, report, s.Analysis.AsOf);
+        using var pages = new Pages(pdf, report, s.Analysis.AsOf, logo:s.Logo);
         pages.Cover(s);
         var a=s.Analysis;
         bool compare=!a.Input.WithoutComparison;
@@ -123,11 +123,11 @@ public static partial class ReportFiles
         }
         pages.Finish(); using var stream = new MemoryStream(); pdf.Save(stream, false); return stream.ToArray();
     }
-    public static byte[] IntakePdf(GeneratedReport report, List<string> lines)
+    public static byte[] IntakePdf(GeneratedReport report, List<string> lines, byte[]? logo = null)
     {
         lock (FontLock) { GlobalFontSettings.FontResolver ??= new ReportFontResolver(); }
         using var pdf = new PdfDocument();
-        using var pages = new Pages(pdf, report, report.CreatedAt, "Kundenaufnahme");
+        using var pages = new Pages(pdf, report, report.CreatedAt, "Kundenaufnahme", logo);
         pages.Title(report.Name);
         pages.Section("Auftrag und Betreuung");
         foreach (var line in lines.Take(2)) pages.Text(line);

@@ -1,4 +1,4 @@
-# sysDATIQ 1.2 · Berichtsvorlagen und Updates
+# sysDATIQ 1.2.1 · Berichtsvorlagen und Updates
 
 [Beispiel mit sechs Diagrammen und Vorjahr](muster/Energiebericht.pdf) · [Beispiel ohne Vergleich](muster/OhneVergleich.pdf)
 
@@ -12,7 +12,11 @@ Beide Berichte verwenden synthetische Messwerte. Archivierte Dateien behalten ih
 4. Bei PDF-Ausgabe ein bis sechs Diagramme wählen. Pfeile verändern die Reihenfolge. Absatzweise eigene Empfehlungen ergänzen und bei Bedarf das Maßnahmenverzeichnis aktivieren. Vorhandene Vorlagen starten mit horizontalen Balken und Vorjahr.
 5. Vorlage speichern und unten unter **Berichte erstellen und archivieren** auswählen. Optionale Bezugsgrößen und deren Quelle angeben. Dann eine neue Berichtsversion erstellen.
 
-Der Bericht beginnt mit Titelblatt, anklickbarem Inhaltsverzeichnis und Managementüberblick. Jede Mediengruppe mit eigener Einheit und Richtung erhält ein eigenes Kapitel. Es folgen Datenqualität, optionale Jahresbilanz, Methodik und abschließend Empfehlungen und ausgewählte Anlagenmaßnahmen. Prüfpunkte zum gestiegenen Tagesverbrauch sind Anregungen für die Untersuchung. Sie belegen keine Ursache. Angaben zu Einsparungen aus dem Anlagenbestand bleiben Annahmen.
+Das Titelblatt enthält ein kompaktes, anklickbares Inhaltsverzeichnis. Reicht der Platz unter dem Berichtsprofil nicht aus, folgt das Verzeichnis auf eigenen Seiten. Jedes Kapitel beginnt auf einer neuen Seite. Die PDF-Lesezeichen führen direkt zum jeweiligen Kapitel.
+
+Die Kopfzeile zeigt das unter **Einstellungen → Logo und Anmeldebildschirm** gewählte Logo neben „sysDATIQ“ und „Energie & Effizienz“. Ohne eigenes Logo erscheint das orange-graue Kachelsymbol. Eigene Logos behalten ihre Farben und Proportionen. PDF und Auswertung verwenden Orange für den Berichtszeitraum und Grau für den Vergleich. In Kreis- und Donutdiagrammen kennzeichnen die Farbtöne die Monate.
+
+Das erste Kapitel fasst die Ergebnisse für die Leitung zusammen. Jede Mediengruppe mit eigener Einheit und Richtung erhält ein eigenes Kapitel. Es folgen Datenqualität, optionale Jahresbilanz, Methodik und abschließend Empfehlungen und ausgewählte Anlagenmaßnahmen. Prüfpunkte zum gestiegenen Tagesverbrauch sind Anregungen für die Untersuchung. Sie belegen keine Ursache. Angaben zu Einsparungen aus dem Anlagenbestand bleiben Annahmen.
 
 ## Auswertungen
 
@@ -44,7 +48,7 @@ Für eine frische Installation zunächst wie im README beschrieben die .env anle
 
 Die Systemadministration sieht den Versionshinweis in der Anwendung. Geprüft wird die Versionsnummer aus dem öffentlichen GitHub-Branch main, unabhängig von GitHub-Tags. Bei aktiver Anwendung bzw. laufendem Helfer liegt die Prüffrist bei fünf Minuten zuzüglich Abrufintervall und möglicher GitHub-Zwischenspeicherung. Ohne Helfer ist die Anzeige verfügbar. Zum Installieren muss das Helferfenster auf dem Docker-Rechner geöffnet sein. Der Helfer läuft im Benutzerkontext und startet nicht automatisch mit Windows.
 
-Unter **Übersicht → Software-Updates** die Zielversion prüfen und bestätigen. Der Helfer gleicht den angebotenen Commit vor dem Download erneut mit GitHub ab. Er bezieht den Quellstand über HTTPS, prüft Commit-ID im Archiv, Versionsnummern und unveränderte Compose-Datei. Geänderte Docker-Architektur oder nicht passende Versionsnummern führen zum Abbruch. Die Vertrauensbasis ist der veröffentlichte Quellcode des Repositorys. Es gibt keine zusätzliche unabhängige Release-Signatur.
+Ab Version 1.2.1 unten in der Seitenleiste **Einstellungen → Software-Updates** öffnen. Bei einem verfügbaren Update führt der Hinweis auf den übrigen Seiten direkt dorthin. In Version 1.2.0 findet sich die Funktion noch unter **Übersicht → Software-Updates**. Die Zielversion prüfen und bestätigen. Der Helfer gleicht den angebotenen Commit vor dem Download erneut mit GitHub ab. Er bezieht den Quellstand über HTTPS, prüft Commit-ID im Archiv, Versionsnummern und unveränderte Compose-Datei. Geänderte Docker-Architektur oder nicht passende Versionsnummern führen zum Abbruch. Die Vertrauensbasis ist der veröffentlichte Quellcode des Repositorys. Es gibt keine zusätzliche unabhängige Release-Signatur.
 
 Die Docker-Berechtigung bleibt beim lokalen Helfer. Der Webserver erhält keinen Docker-Socket. Die Bestätigung aus der Anwendung enthält nur Aktion, Version und ein wechselndes Ticket. Die Anwendung gibt weder Download-URL noch Shell-Befehle vor.
 
@@ -54,7 +58,7 @@ Der Helfer baut Frontend und API vor der Unterbrechung. Er stoppt die bisherige 
 
 **Nach dem ersten verwalteten Update den ursprünglichen Projektordner, seine .env, die alte Instanz und .sysdatiq-updates aufbewahren.** Der aktive Stand hat einen eigenen Compose-Projektnamen. Die neuen Anwendungsquellen liegen unter .sysdatiq-updates im Verzeichnis der jeweiligen Instanz. Der ursprüngliche Quellordner und der Helfer selbst werden nicht überschrieben. Nach einem Rechnerneustart den Helfer erneut starten. Für den verwalteten Betrieb keine parallelen manuellen Compose-Starts und kein Löschen von Containern, Images oder Volumes vornehmen.
 
-- Bei laufendem Helfer im Adminbereich **Rollback** wählen und den Rückwechsel bestätigen. Wenn die Oberfläche nicht funktioniert, den Helfer nach Abschluss laufender Arbeiten schließen und **Update-Rollback.cmd** öffnen. Die frühere Versionsnummer als Bestätigung eingeben.
+- Bei laufendem Helfer unter **Einstellungen → Software-Updates** den **Rollback** wählen und den Rückwechsel bestätigen. Wenn die Oberfläche nicht funktioniert, den Helfer nach Abschluss laufender Arbeiten schließen und **Update-Rollback.cmd** öffnen. Die frühere Versionsnummer als Bestätigung eingeben.
 - Der vorherige Datenstand zum Zeitpunkt des Updates wird aktiv. Spätere Änderungen bleiben in der gestoppten neueren Instanz. Es gibt keine automatische Zusammenführung. Vor dem Rückwechsel zusätzliche Daten exportieren. Versandwarteschlangen und bereits ausgelöste Aktionen prüfen.
 - Der Helfer bietet jeweils den unmittelbar vorherigen Stand an. Nach dem Rückwechsel ist dieser Eintrag verbraucht. Ältere Projekte bleiben erhalten und belegen Speicher. Bei Rückkehr zu 1.1 steht die Schaltfläche in der Anwendung erst nach dem nächsten Update wieder zur Verfügung.
 - Für Sicherungen oder Wartung den Helfer bei ruhendem System schließen. `python scripts/update.py status` zeigt die Projektnamen und Versionen. Die beigefügten Bash-Skripte backup.sh und status.sh berücksichtigen die aktive Instanz mit Python 3. Externe Sicherungen und passende Quellversionen weiterhin separat aufbewahren.

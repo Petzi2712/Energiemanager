@@ -22,19 +22,22 @@ public static partial class ReportFiles
             bold = new("DejaVuSans", 9, XFontStyleEx.Bold), heading = new("DejaVuSans", 13, XFontStyleEx.Bold),
             title = new("DejaVuSans", 23, XFontStyleEx.Bold);
         static XSolidBrush Color(byte r, byte g, byte b) => new(XColor.FromArgb(r,g,b));
-        readonly XSolidBrush ink = Color(26,48,68), teal = Color(10,113,106), muted = Color(76,98,119),
-            pale = Color(238,245,247), steel = Color(126,149,174);
+        readonly XSolidBrush ink = Color(48,48,48), muted = Color(96,96,96), pale = Color(246,246,246),
+            rule = Color(198,198,198), accent = Color(255,112,0), emphasis = Color(166,70,0),
+            currentSeries = Color(237,105,0), referenceSeries = Color(116,116,116);
+        readonly XImage? logo;
         XGraphics g = null!;
         double y;
         int section;
         const double Left = 42, Right = 553, Bottom = 777;
 
-        public Pages(PdfDocument pdf, GeneratedReport report, DateTimeOffset asOf, string kind = "Energiebericht")
+        public Pages(PdfDocument pdf, GeneratedReport report, DateTimeOffset asOf, string kind = "Energiebericht", byte[]? logo = null)
         {
             this.pdf = pdf;
             this.report = report;
             this.asOf = asOf;
             this.kind = kind;
+            if (logo != null) this.logo = XImage.FromStream(new MemoryStream(logo));
             New();
         }
         void New(bool continuation=true)
@@ -43,12 +46,35 @@ public static partial class ReportFiles
             var page = pdf.AddPage();
             page.Size = PdfSharp.PageSize.A4;
             g = XGraphics.FromPdfPage(page);
-            g.DrawRectangle(teal, Left, 30, 5, 14);
-            g.DrawString("sysDATIQ", heading, ink, new XPoint(54,42));
             var header = continuation && book && chapters.Count>0 ? kind.ToUpper(De)+"    /    "+chapters[^1].Title : kind.ToUpper(De);
-            RightText(header, bold, teal, Right, 41);
-            g.DrawLine(new XPen(steel.Color, .5), Left, 55, Right, 55);
+            Header(g,header);
             y = 73;
+        }
+
+        void Header(XGraphics canvas, string header)
+        {
+            const double size = 25, top = 20;
+            if (logo != null)
+            {
+                double scale = size / Math.Max(logo.PixelWidth,logo.PixelHeight);
+                double w = logo.PixelWidth*scale, h = logo.PixelHeight*scale;
+                canvas.DrawImage(logo, Left+(size-w)/2, top+(size-h)/2, w, h);
+            }
+            else
+            {
+                // Same seven tiles as the default mark in frontend/public/logo.svg.
+                const double unit = size/31;
+                void Tile(int col, int row, XBrush brush) =>
+                    canvas.DrawRoundedRectangle(brush,Left+col*11*unit,top+row*11*unit,9*unit,9*unit,2*unit,2*unit);
+                Tile(0,0,muted); Tile(1,0,accent);
+                Tile(0,1,muted); Tile(2,1,muted);
+                Tile(0,2,muted); Tile(1,2,muted); Tile(2,2,accent);
+            }
+            canvas.DrawString("sysDATIQ",heading,ink,new XPoint(Left+size+11,32));
+            canvas.DrawString("Energie & Effizienz",small,muted,new XPoint(Left+size+11,44));
+            canvas.DrawString(header,bold,muted,new XPoint(Right-canvas.MeasureString(header,bold).Width,37));
+            canvas.DrawLine(new XPen(rule.Color,.5),Left,56,Right,56);
+            canvas.DrawRectangle(accent,Left,55,size,2);
         }
         void RightText(string text, XFont font, XBrush brush, double right, double baseline) =>
             g.DrawString(text, font, brush, new XPoint(right - g.MeasureString(text,font).Width,baseline));
@@ -59,21 +85,21 @@ public static partial class ReportFiles
             if (book)
             {
                 chapters.Add((text,pdf.PageCount));
-                g.DrawString((++section).ToString("00"),heading,teal,new XPoint(Left,y+22));
+                g.DrawString((++section).ToString("00"),heading,emphasis,new XPoint(Left,y+22));
                 g.DrawString(text,new XFont("DejaVuSans",17,XFontStyleEx.Bold),ink,new XPoint(81,y+22));
-                g.DrawRectangle(teal,Left,y+37,28,3);
+                g.DrawRectangle(accent,Left,y+37,28,3);
                 y+=62;
                 return;
             }
             Space(160);
             y += 9;
-            g.DrawRectangle(teal, Left,y,28,21);
+            g.DrawRectangle(emphasis, Left,y,28,21);
             g.DrawString((++section).ToString("00"),bold,XBrushes.White,new XPoint(49,y+14));
             g.DrawString(text,heading,ink,new XPoint(80,y+15));
             y += 32;
         }
         public void Title(string text) => Wrap(text,title,ink,29);
-        public void Heading(string text) { Space(56); y += 5; Wrap(text,bold,teal,14); }
+        public void Heading(string text) { Space(56); y += 5; Wrap(text,bold,emphasis,14); }
         public void Text(string? text) { if (!string.IsNullOrWhiteSpace(text)) Wrap(text,normal,ink,14); }
         public void Note(string text) => Wrap(text,small,muted,12);
         IEnumerable<string> Lines(string text, XFont font, double width)
@@ -105,12 +131,6 @@ public static partial class ReportFiles
                 y += step;
             }
             y += 5;
-        }
-        public void Image(XImage image, double w, double h)
-        {
-            Space(h+12);
-            g.DrawImage(image,Left,y,w,h);
-            y += h+12;
         }
         public void Table(string[] headers, double[] widths, IEnumerable<string[]> rows, XSolidBrush[]? colors=null)
         {
@@ -153,7 +173,7 @@ public static partial class ReportFiles
                 }
                 if(colors!=null) g.DrawRectangle(colors[rowIndex++],Left,y-13,4,17);
                 y+=4;
-                g.DrawLine(new XPen(steel.Color,.3),Left,y,Right,y);
+                g.DrawLine(new XPen(rule.Color,.3),Left,y,Right,y);
             }
             y+=10;
         }
@@ -172,28 +192,23 @@ public static partial class ReportFiles
                 var font = g.MeasureString(value,heading).Width <= 145 ? heading : bold;
                 if (g.MeasureString(value,font).Width>145) value = number?.ToString("0.###E+0",De)+" "+unit;
                 g.DrawString(value,font,ink,new XPoint(left+10,y+43));
-                g.DrawRectangle(i==1 ? steel : teal,left,y+58,165,3);
+                g.DrawRectangle(i==1 ? referenceSeries : currentSeries,left,y+58,165,3);
             }
             y+=73;
             Note("Die Mengenänderung allein belegt keine Maßnahmenwirkung. Produktionsmenge, Witterung und Betriebszeit können den Vergleich beeinflussen.");
         }
         readonly List<(string Title,int Page)> chapters = [];
         bool book;
+        double contentsY;
         public void Cover(ReportSnapshot snapshot)
         {
             book=true;
             var a=snapshot.Analysis;
-            if (snapshot.Logo!=null)
-            {
-                using var logo=XImage.FromStream(new MemoryStream(snapshot.Logo));
-                double scale=Math.Min(180/Math.Max(1,logo.PointWidth),65/Math.Max(1,logo.PointHeight));
-                Image(logo,logo.PointWidth*scale,logo.PointHeight*scale);
-            }
-            y=170;
+            y=112;
             var lines=Lines(string.Join(" ",snapshot.Definition.Name.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)),title,474).ToList();
             double h=107+lines.Count*31;
             g.DrawRectangle(ink,Left,y,511,h);
-            g.DrawRectangle(teal,Left,y,6,h);
+            g.DrawRectangle(accent,Left,y,6,h);
             g.DrawString("ENERGIEMANAGEMENT     /     "+report.Status.ToUpper(De),bold,XBrushes.White,new XPoint(63,y+32));
             y+=72;
             foreach(var line in lines)
@@ -213,33 +228,39 @@ public static partial class ReportFiles
             facts.Add(["Erstellt von",report.CreatedBy]);
             facts.Add(["Ausgabe",$"Version {report.Sequence}  ·  {report.CreatedAt:dd.MM.yyyy}"]);
             Table(["Merkmal","Angabe"],[168,343],facts);
-            Note(snapshot.Motto ?? "");
+            if (!string.IsNullOrWhiteSpace(snapshot.Motto)) Note(snapshot.Motto);
+            contentsY=y+24;
         }
 
         void Contents()
         {
-            const int perPage=15;
+            const double row=24, headingHeight=30;
+            const int perPage=26;
             var index=chapters[0].Page-1;
-            var extra=(chapters.Count+perPage-1)/perPage;
-            for(int i=0;i<extra;i++)
+            // Keep short directories on the title page. Insert overflow pages before chapter 1.
+            bool inline = contentsY+headingHeight+chapters.Count*row <= Bottom;
+            int extra = inline ? 0 : (chapters.Count+perPage-1)/perPage;
+            for(int i=0;i<Math.Max(1,extra);i++)
             {
-                var page=pdf.Pages.Insert(index+i);
-                page.Size=PdfSharp.PageSize.A4;
-                using var canvas=XGraphics.FromPdfPage(page);
-                canvas.DrawRectangle(teal,Left,42,38,5);
-                canvas.DrawString("Inhaltsverzeichnis",title,ink,new XPoint(Left,90));
-                canvas.DrawString("KAPITEL",small,muted,new XPoint(Left,133));
-                canvas.DrawString("SEITE",small,muted,new XPoint(522,133));
+                var page = inline ? pdf.Pages[index-1] : pdf.Pages.Insert(index+i);
+                if (!inline) page.Size=PdfSharp.PageSize.A4;
+                using var canvas=XGraphics.FromPdfPage(page,XGraphicsPdfPageOptions.Append);
+                if (!inline) Header(canvas,kind.ToUpper(De));
+                double start=inline ? contentsY : 85;
+                canvas.DrawString("Inhaltsverzeichnis",heading,ink,new XPoint(Left,start+14));
+                canvas.DrawString("SEITE",small,muted,new XPoint(Right-26,start+14));
                 int pos=i*perPage;
                 foreach(var item in chapters.Skip(pos).Take(perPage))
                 {
-                    double top=150+(pos%perPage)*39;
+                    double top=start+headingHeight+(pos%perPage)*row;
                     int pageNumber=item.Page+extra;
-                    canvas.DrawLine(new XPen(steel.Color,.45),Left,top,Right,top);
-                    canvas.DrawString((++pos).ToString("00"),bold,teal,new XPoint(Left,top+24));
-                    canvas.DrawString(item.Title,heading,ink,new XPoint(86,top+25));
-                    canvas.DrawString(pageNumber.ToString("00"),bold,ink,new XPoint(528,top+24));
-                    page.AddDocumentLink(new PdfRectangle(new XPoint(Left,842-top-39),new XPoint(Right,842-top)),pageNumber);
+                    canvas.DrawLine(new XPen(rule.Color,.35),Left,top,Right,top);
+                    canvas.DrawString((++pos).ToString("00"),bold,emphasis,new XPoint(Left,top+15));
+                    canvas.DrawString(item.Title,normal,ink,new XPoint(Left+30,top+15));
+                    string number=pageNumber.ToString("00");
+                    canvas.DrawString(number,bold,ink,new XPoint(Right-canvas.MeasureString(number,bold).Width,top+15));
+                    double linkTop=page.Height.Point-top;
+                    page.AddDocumentLink(new PdfRectangle(new XPoint(Left,linkTop-row),new XPoint(Right,linkTop)),pageNumber);
                 }
             }
             foreach(var item in chapters) pdf.Outlines.Add(item.Title,pdf.Pages[item.Page+extra-1]);
@@ -251,12 +272,16 @@ public static partial class ReportFiles
             for (int i=0;i<pdf.PageCount;i++)
             {
                 using var footer = XGraphics.FromPdfPage(pdf.Pages[i],XGraphicsPdfPageOptions.Append);
-                footer.DrawLine(new XPen(steel.Color,.5),Left,793,Right,793);
+                footer.DrawLine(new XPen(rule.Color,.5),Left,793,Right,793);
                 footer.DrawString($"{report.Status}   /   Version {report.Sequence}   /   Datenstand {asOf:dd.MM.yyyy HH:mm} UTC",
                     small,muted,new XPoint(Left,812));
                 footer.DrawString($"Seite {i+1} / {pdf.PageCount}",bold,ink,new XPoint(481,812));
             }
         }
-        public void Dispose() => g.Dispose();
+        public void Dispose()
+        {
+            g.Dispose();
+            logo?.Dispose();
+        }
     }
 }

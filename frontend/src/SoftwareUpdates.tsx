@@ -27,7 +27,7 @@ export function SoftwareUpdates({compact,show}:{compact:boolean;show:()=>void}){
   }
   if(pending&&health.data?.version===pending.version) return <p className="notice">Version {pending.version} läuft. <button onClick={()=>location.reload()}>Oberfläche neu laden</button></p>;
   if(compact) return data?.upgrade&&!running?
-    <p className="notice">sysDATIQ {data.latest} ist verfügbar. <button onClick={show}>Update ansehen</button></p>:null;
+    <p className="notice">sysDATIQ {data.latest} ist verfügbar. <button onClick={show}>Zu den Einstellungen</button></p>:null;
   return <section className="panel software-update">
     <div className="section-heading">
       <h2>Software-Updates {data&&"· "+data.current}</h2>

@@ -1,10 +1,12 @@
-# sysDATIQ – Anlagen, Zähler und Fuhrpark (v1.2.0)
+# sysDATIQ – Anlagen, Zähler und Fuhrpark (v1.2.1)
 
 Die technische Kunden- und Zählerverwaltung aus deinem Masterprompt: eine echte Webanwendung mit React, ASP.NET Core 10 und PostgreSQL. Daten werden dauerhaft gespeichert. Der vollständige Masterprompt liegt in [docs/MASTERPROMPT.original.md](docs/MASTERPROMPT.original.md).
 
 Ansichten der geprüften Anwendung: [Version 0.3 Desktop mit Darkmodus und Verbrauchsdiagramm](docs/screenshots/verbrauch-dark-desktop.png) · [Smartphone](docs/screenshots/verbrauch-dark-smartphone.png).
 
-## Version 1.2 – Energieberichte und Software-Updates
+## Version 1.2.1 – Energieberichte und Software-Updates
+
+Als Systemadministrator **Einstellungen → Software-Updates** unten in der Seitenleiste öffnen. In Version 1.2.0 befindet sich die Funktion noch auf der Übersicht. Neue PDF-Berichte verwenden das Logo in der Kopfzeile und ein kompaktes, anklickbares Inhaltsverzeichnis.
 
 [Berichtsvorlagen, erstes Update und Rollback](docs/VERSION-1.2.md) · [Jahresvergleich (PDF)](docs/muster/Energiebericht.pdf) · [Ohne Vergleich (PDF)](docs/muster/OhneVergleich.pdf)
 
@@ -100,8 +102,8 @@ Zusätzlich zur Benutzer- und Kundenverwaltung enthält Version 0.7:
 - Zählerlöschen mit Pflichtbegründung und Audit-Eintrag; historische Daten bleiben gespeichert. Fotos und PDF-Dateien lassen sich ebenfalls mit Protokollierung löschen.
 - Hierarchieänderung per Drag-and-drop oder Zuordnungsformular, mit Gültigkeitsdatum und serverseitiger Kreisprüfung.
 - Fuhrpark unter dem Kundenkataster: Fahrzeuge mit Standort, Kennzeichen, Hersteller, Modell, Fahrzeug-/Antriebs-/Kraftstoffart, Erstzulassung, Aufnahmekilometerstand, Fahrgestellnummer, Leistung, Batterie und Bemerkungen anlegen, ändern und löschen.
-- Logo und Login-Leitspruch unter „Mein Konto“ durch die Systemadministration ändern; kein Neubau dafür erforderlich. Gespeicherter Darkmodus pro Benutzer.
-- Navigation: Kundenkataster → Zähleranlagenbaum → Fuhrpark → Berichte. „Mein Konto“ als Zahnrad neben der Version am Fuß der Seitenleiste.
+- Logo und Login-Leitspruch unter „Einstellungen“ durch die Systemadministration ändern; kein Neubau dafür erforderlich. Gespeicherter Darkmodus pro Benutzer.
+- Navigation: Kundenkataster → Zähleranlagenbaum → Fuhrpark → Berichte. „Einstellungen“ mit Zahnrad über der Version am Fuß der Seitenleiste.
 - Fixierte Kopfzeile mit Benutzer und zentraler Kundenauswahl auf allen Seiten. Im Kundenkataster erscheinen keine Zählerlisten oder Zählerformulare.
 - Theoretische Jahresbilanz pro Gebäude/Standort aus vorgegebenen Jahresmengen oder Leistung × Betriebsstunden × Lastfaktor. Kreis-, Ring- und Balkendiagramm sind umschaltbar. Unterschiedliche Medien/Einheiten, Erzeugung und unbekannte Werte bleiben getrennt.
 - Gesamtbilanz und alle freigegebenen aktiven Gebäude gleichzeitig als Diagrammkarten, standardmäßig Ringdiagramme; auf großen Bildschirmen nebeneinander, auf kleinen untereinander.
@@ -132,7 +134,7 @@ docker compose -p sysdatiq up --build --force-recreate -d --wait
 
 Falls du bisher ZIP-Dateien verwendest: Die neuen Quelldateien in **denselben Projektordner** übernehmen; die bestehende `.env` behalten und anschließend denselben Compose-Befehl ausführen. In der `.env` bleiben `COMPOSE_PROJECT_NAME=sysdatiq`, `APP_PORT=8080` und die bisherigen Datenbankwerte erhalten. Der Projektname muss der bestehenden Installation entsprechen; er bestimmt die verwendeten Volumes.
 
-Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 10` und `version: "1.2.0"`.
+Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 10` und `version: "1.2.1"`.
 
 Die neue Migration ergänzt die vorhandene Datenbank. Kunden, Benutzer, Passwörter und bisherige Daten bleiben erhalten. Das persistente `blob_data`-Volume enthält private Dateien. **Kein `down -v` zum Aktualisieren verwenden.** Bereits vorhandene Kataster- und Messdaten werden übernommen. Ein Upgrade aus Phase 1 beginnt mit einem leeren technischen Kataster, das über die Oberfläche aufgebaut wird. Die umfangreiche Demo-Struktur wird ausschließlich bei einer neuen, leeren Demo-Datenbank erzeugt.
 
@@ -156,7 +158,7 @@ Beispiel bei belegten Ports: `APP_PORT=8090`, `MAIL_PORT=8026` und `APP_BASE_URL
 
 `POSTGRES_PASSWORD` ist ein ausschließlich lokales Entwicklungskennwort. Eine Änderung in `.env` ändert kein Kennwort einer bereits initialisierten PostgreSQL-Datenbank. Bestehende Volumes enthalten weiterhin die ursprüngliche Datenbankkonfiguration.
 
-Logo und Login-Leitspruch: als Systemadministrator „Mein Konto → Logo und Anmeldebildschirm“ öffnen. PNG-/JPEG-Logo bis 2 MB hochladen oder das Standardlogo wiederherstellen; den Leitspruch mit Zeilenumbrüchen speichern. Diese Werte gelten für alle Kunden und sind öffentlich am Login sichtbar. Sie liegen in PostgreSQL und bleiben bei Container-Neubauten erhalten. Unter „Mein Konto → Darstellung“ lässt sich der persönliche Darkmodus aktivieren.
+Logo und Login-Leitspruch: als Systemadministrator „Einstellungen → Logo und Anmeldebildschirm“ öffnen. PNG-/JPEG-Logo bis 2 MB hochladen oder das Standardlogo wiederherstellen; den Leitspruch mit Zeilenumbrüchen speichern. Diese Werte gelten für alle Kunden und sind öffentlich am Login sichtbar. Sie liegen in PostgreSQL und bleiben bei Container-Neubauten erhalten. Unter „Einstellungen → Darstellung“ lässt sich der persönliche Darkmodus aktivieren.
 
 `frontend/public/branding.json` enthält weiterhin die Vorgaben für Name, Untertitel, Standardlogopfad und Farben. Nur Änderungen an diesen Quellvorgaben erfordern einen Web-Neubau.
 

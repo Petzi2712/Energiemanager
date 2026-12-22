@@ -15,11 +15,24 @@ test("Version anzeigen, abbrechen und nur bestätigten Stand anfordern",async({p
       actions.push(command.postDataJSON());
       await route.fulfill({status:202,body:""});
     } else await route.fulfill({json:{
-      current:"1.2.0", latest:"1.3.0", upgrade:true,
+      current:"1.2.1", latest:"1.3.0", upgrade:true,
       offer:{latest:"1.3.0",ticket:"test",previous:"1.1.0",message:"Verbunden",busy:false,commit:"a".repeat(40)}
     }});
   });
   await page.goto("/");
+  const settings = page.getByRole("button",{name:"Einstellungen",exact:true});
+  const updates = page.getByRole("heading",{name:"Software-Updates · 1.2.1"});
+  const notice = page.getByRole("button",{name:"Zu den Einstellungen"});
+  await expect(notice).toBeVisible();
+  await expect(updates).toHaveCount(0);
+  await expect(page.getByRole("button",{name:/^Rollback auf/})).toHaveCount(0);
+  await notice.click();
+  await expect(page.getByRole("heading",{name:"Einstellungen",exact:true})).toBeVisible();
+  await expect(updates).toBeVisible();
+  await page.getByRole("navigation").getByRole("button",{name:"Übersicht"}).click();
+  await expect(notice).toBeVisible();
+  await settings.click();
+  await expect(updates).toBeVisible();
   await expect(page.getByText("Version 1.3.0 ist auf GitHub verfügbar.")).toBeVisible();
   await page.getByRole("button",{name:"Rollback auf 1.1.0"}).click();
   await expect(page.getByRole("dialog")).toContainText("Änderungen seit dem Update");

@@ -53,7 +53,8 @@ export function ChartList({value,onChange}:{value:Chart[];onChange:(v:Chart[])=>
 }
 
 type Point = {label:string;value:number|null};
-const palette=["#0a716a","#325789","#dd8c34","#885fa0","#40a1b6","#b95343","#6b8b4a","#586d84","#cd6991","#19917c","#b28c58","#494170"];
+const palette=["#ff7000","#606060","#ffb368","#383838","#c85500","#a2a2a2","#ff9743","#737373","#8a3900","#cbcbcb","#e3670b","#484848"];
+const heatColor=(t:number)=>`rgb(${255-120*t} ${244-195*t} ${230-230*t})`;
 const fmt=(v:number|null|undefined)=>v==null?"–":v.toLocaleString("de-DE",{maximumFractionDigits:6});
 export function Monthly({a,b,unit,chart,compare}:{a:Point[];b:Point[];unit:string;chart:Chart;compare:boolean}){
   const [offset,move]=useState(0);
@@ -77,7 +78,7 @@ export function Monthly({a,b,unit,chart,compare}:{a:Point[];b:Point[];unit:strin
     const sum=set.reduce((v,p)=>v+(p.value??0),0);
     return sum? " ("+(set[i].value/sum).toLocaleString("de-DE",{style:"percent",maximumFractionDigits:1})+")":"";
   };
-  const colors=["#11776f","#8498b5"];
+  const colors=["#ed6900","#747474"];
   if(!count) return <p>Keine Monatswerte vorhanden.</p>;
   return <div className="monthly-comparison" data-chart={chart}>
     {count>12&&<div className="button-row"><button disabled={!start} onClick={()=>{move(start-12);select(null)}}>‹ Zurück</button>
@@ -116,7 +117,7 @@ export function Monthly({a,b,unit,chart,compare}:{a:Point[];b:Point[];unit:strin
     <div className={"month-grid graph-"+chart} style={{gridTemplateColumns:chart==="horizontal"?"1fr":chart==="heat"||circular?"repeat(auto-fit,minmax(78px,1fr))":"repeat("+n+",minmax(0,1fr))"}}>
     {rows.map(i=><button type="button" key={i} className="month-pair" {...props(i)}>
       {circular?<span className="month-swatch" style={{background:palette[i]}}/>:chart==="heat"?
-        <span className="heat-pair">{series.map((set,j)=><span key={j} style={set[i]?.value==null?{}:{background:"hsl(175 66% "+(94-ratio(set[i])*68)+"%)",color:ratio(set[i])>.6?"white":"#112734"}}>{set[i]?.value==null?"–":set[i].label.slice(5)}</span>)}</span>
+        <span className="heat-pair">{series.map((set,j)=><span key={j} style={set[i]?.value==null?{}:{background:heatColor(ratio(set[i])),color:ratio(set[i])>.73?"white":"black"}}>{set[i]?.value==null?"–":set[i].label.slice(5)}</span>)}</span>
         :chart!=="line"?<span className="month-bars" aria-hidden="true">{series.map((set,j)=>{
           const p=set[i];
           return <span key={j} className={"month-bar "+(p?.value==null?"missing":j?"reference":"current")} style={chart==="horizontal"?{width:p?.value==null?"10px":ratio(p)*100+"%"}:{height:p?.value==null?"2px":ratio(p)*120+"px"}}/>;

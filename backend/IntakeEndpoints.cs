@@ -146,7 +146,7 @@ public static class IntakeEndpoints
                 SnapshotJson = JsonSerializer.Serialize(new { review.Lines, issues = review.Issues.Where(x => x.Key != "task" && !x.Key.StartsWith("internal-")), i.Saved, i.Editor }, GeneratedReports.Json)
             };
             report.SnapshotHash = GeneratedReports.Hash(Encoding.UTF8.GetBytes(report.SnapshotJson));
-            report.Pdf = ReportFiles.IntakePdf(report, review.Lines);
+            report.Pdf = ReportFiles.IntakePdf(report, review.Lines, await db.Branding.Select(b=>b.Logo).SingleAsync());
             db.GeneratedReports.Add(report);
             i.ReportId = report.Id;
             Security.Audit(db, c, "Pilot.Freigegeben", report.Id.ToString(), id, JsonSerializer.Serialize(review.Rights));

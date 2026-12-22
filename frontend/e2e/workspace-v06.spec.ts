@@ -92,12 +92,12 @@ for (const width of [1440, 390])
     await expect(
       page
         .getByRole("navigation")
-        .getByRole("button", { name: "Mein Konto", exact: true }),
+        .getByRole("button", { name: "Einstellungen", exact: true }),
     ).toHaveCount(0);
     await expect(
       page
         .locator(".sidebar-bottom")
-        .getByRole("button", { name: "Mein Konto", exact: true }),
+        .getByRole("button", { name: "Einstellungen", exact: true }),
     ).toBeVisible();
     await page
       .getByRole("navigation")
@@ -254,10 +254,10 @@ for (const width of [1440, 390])
       await page.getByRole("button", { name: "Menü öffnen" }).click();
     await page
       .locator(".sidebar-bottom")
-      .getByRole("button", { name: "Mein Konto", exact: true })
+      .getByRole("button", { name: "Einstellungen", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "Mein Konto", exact: true }),
+      page.getByRole("heading", { name: "Einstellungen", exact: true }),
     ).toBeVisible();
     expect(
       await page.evaluate(

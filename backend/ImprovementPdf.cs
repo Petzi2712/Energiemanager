@@ -7,7 +7,7 @@ namespace Energy;
 
 public static partial class ReportFiles
 {
-    public static byte[] ImprovementPdf(Improvement row, string customer)
+    public static byte[] ImprovementPdf(Improvement row, string customer, byte[]? logo = null)
     {
         lock (FontLock) { GlobalFontSettings.FontResolver ??= new ReportFontResolver(); }
         var fields = JsonSerializer.Deserialize<Dictionary<string,string>>(row.Payload)!;
@@ -21,7 +21,7 @@ public static partial class ReportFiles
         using var pdf = new PdfDocument();
         pdf.Info.Title = Read("title");
         pdf.Info.Author = "sysDATIQ";
-        using var p = new Pages(pdf,new GeneratedReport { Sequence=row.Revision, Status=Read("state") },row.Saved,"Maßnahmenblatt · PDCA");
+        using var p = new Pages(pdf,new GeneratedReport { Sequence=row.Revision, Status=Read("state") },row.Saved,"Maßnahmenblatt · PDCA",logo);
         p.Title(Read("title"));
         p.Heading(customer + " · " + Read("siteLabel"));
         p.Note($"Bearbeitung · {row.Editor}   /   Maßnahme {row.Id}");

@@ -7,9 +7,9 @@ public static partial class ReportFiles
     sealed partial class Pages
     {
         static readonly XSolidBrush[] palette = [
-            Color(10,113,106),Color(50,87,137),Color(221,140,52),Color(136,95,160),
-            Color(64,161,182),Color(185,83,67),Color(107,139,74),Color(88,109,132),
-            Color(205,105,145),Color(25,145,124),Color(178,140,88),Color(73,65,112)];
+            Color(255,112,0),Color(96,96,96),Color(255,179,104),Color(56,56,56),
+            Color(200,85,0),Color(162,162,162),Color(255,151,67),Color(115,115,115),
+            Color(138,57,0),Color(203,203,203),Color(227,103,11),Color(72,72,72)];
 
         record Month(string Date, decimal? Value);
         static string Range(Month[] months) => months.Length switch
@@ -45,8 +45,12 @@ public static partial class ReportFiles
                     {
                         bool other = set==reference;
                         double left = other && current.Length>0 ? 305 : Left;
-                        g.DrawRectangle(other ? steel : teal,left,y,8,8);
-                        g.DrawString((other ? "Vergleich   " : "Bericht   ")+Range(set),small,ink,new XPoint(left+13,y+7));
+                        if (chart is not ("pie" or "donut" or "heat"))
+                        {
+                            g.DrawRectangle(other ? referenceSeries : currentSeries,left,y,8,8);
+                            left+=13;
+                        }
+                        g.DrawString((other ? "Vergleich   " : "Bericht   ")+Range(set),small,ink,new XPoint(left,y+7));
                     }
                     y+=20;
                     if (chart is "pie" or "donut")
@@ -64,7 +68,7 @@ public static partial class ReportFiles
                                 var v = point?.Value;
                                 g.DrawString(point?.Date ?? "–",small,muted,new XPoint(Left,row+8));
                                 g.DrawRectangle(pale,108,row+1,307,7);
-                                if (v>0 && maximum>0) g.DrawRectangle(set==current?teal:steel,108,row+1,307*(double)(v.Value/maximum),7);
+                                if (v>0 && maximum>0) g.DrawRectangle(set==current?currentSeries:referenceSeries,108,row+1,307*(double)(v.Value/maximum),7);
                                 RightText(v.HasValue ? Fit(v.Value,124) : "–",small,ink,Right-7,row+8);
                                 row+=11;
                             }
@@ -141,14 +145,14 @@ public static partial class ReportFiles
                 for (int j=0;j<=4;j++)
                 {
                     double top=y+140-j*34;
-                    g.DrawLine(new XPen(steel.Color,.35),108,top,Right,top);
+                    g.DrawLine(new XPen(rule.Color,.35),108,top,Right,top);
                     if (max>0 || j==0) RightText(Fit(max/4*j,58),small,muted,101,top+3);
                 }
             }
             for(int k=0;k<series.Length;k++)
             {
                 var set=series[k];
-                var brush=set==current ? teal : steel;
+                var brush=set==current ? currentSeries : referenceSeries;
                 XPoint? last=null;
                 for(int i=0;i<n;i++)
                 {
@@ -159,9 +163,9 @@ public static partial class ReportFiles
                     {
                         var top=y+k*55;
                         g.DrawString(set==current ? "Bericht" : "Vergleich",small,muted,new XPoint(Left,top+23));
-                        var color=Color((byte)(232-222*fraction),(byte)(245-145*fraction),(byte)(243-145*fraction));
+                        var color=Color((byte)(255-120*fraction),(byte)(244-195*fraction),(byte)(230-230*fraction));
                         g.DrawRectangle(v.HasValue ? color : pale,cx-step/2+1,top,step-2,38);
-                        g.DrawString(v.HasValue ? (i+1).ToString("00") : "–",small,fraction>.63?XBrushes.White:ink,new XPoint(cx-5,top+22));
+                        g.DrawString(v.HasValue ? (i+1).ToString("00") : "–",small,fraction>.73?XBrushes.White:XBrushes.Black,new XPoint(cx-5,top+22));
                         continue;
                     }
                     if (k==0) g.DrawString((i+1).ToString("00"),small,muted,new XPoint(cx-5,y+157));

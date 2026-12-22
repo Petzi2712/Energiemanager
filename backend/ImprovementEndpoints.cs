@@ -51,7 +51,7 @@ public static class ImprovementEndpoints
             var row = await db.Improvements.FindAsync(customer, id, revision);
             if (row == null) return Results.NotFound();
             var name = await db.Customers.Where(x=>x.Id==customer).Select(x=>x.Name).SingleAsync();
-            return Results.File(ReportFiles.ImprovementPdf(row,name),"application/pdf",$"Massnahme-{id}-v{revision}.pdf");
+            return Results.File(ReportFiles.ImprovementPdf(row,name, await db.Branding.Select(b=>b.Logo).SingleAsync()),"application/pdf",$"Massnahme-{id}-v{revision}.pdf");
         });
         g.MapPost("/{id:guid}", Save);
     }
