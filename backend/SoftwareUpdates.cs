@@ -8,7 +8,8 @@ namespace Energy;
 // preannounced actions and never supplies an executable, URL, path or project.
 public static class SoftwareUpdates
 {
-    public record Offer(string Ticket, string? Latest, string? Previous, string Message, bool Busy, string? Commit);
+    public record Offer(string Ticket, string? Latest, string? Previous, string Message, bool Busy, string? Commit,
+        string? Mode = null, long? CheckedAt = null, bool Failed = false);
     public record Confirmation(string Ticket, string Action, string Version);
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     static readonly string Status = Path.Combine(Path.GetTempPath(), "sysdatiq-update.json");
@@ -60,11 +61,15 @@ public static class SoftwareUpdates
             Require(offer!=null && !offer.Busy && !string.IsNullOrEmpty(offer.Ticket) && offer.Ticket==input.Ticket,
                 "Update-Helfer nicht bereit oder Angebot abgelaufen. Bitte erneut prüfen.",409);
             Require(Version.TryParse(input.Version,out var version) &&
-                (input.Action=="update" && offer!.Latest==input.Version && version>Current ||
+                (input.Action=="check" && offer!.Mode is ("background" or "manual") && input.Version==Current.ToString(3) ||
+                 input.Action=="update" && offer!.Latest==input.Version && version>Current ||
                  input.Action=="rollback" && offer!.Previous==input.Version && version<Current),
                 "Die gewählte Version steht nicht mehr bereit.",409);
-            Security.Audit(db,c,"Software.Bestätigung",input.Action+" "+input.Version,details:offer!.Commit??"");
-            await db.SaveChangesAsync();
+            if (input.Action!="check")
+            {
+                Security.Audit(db,c,"Software.Bestätigung",input.Action+" "+input.Version,details:offer!.Commit??"");
+                await db.SaveChangesAsync();
+            }
             var temp=Request+"."+Guid.NewGuid().ToString("N");
             try
             {

@@ -1,16 +1,16 @@
-# sysDATIQ – Anlagen, Zähler und Fuhrpark (v1.2.1)
+# sysDATIQ – Anlagen, Zähler und Fuhrpark (v1.2.2)
 
 Die technische Kunden- und Zählerverwaltung aus deinem Masterprompt: eine echte Webanwendung mit React, ASP.NET Core 10 und PostgreSQL. Daten werden dauerhaft gespeichert. Der vollständige Masterprompt liegt in [docs/MASTERPROMPT.original.md](docs/MASTERPROMPT.original.md).
 
 Ansichten der geprüften Anwendung: [Version 0.3 Desktop mit Darkmodus und Verbrauchsdiagramm](docs/screenshots/verbrauch-dark-desktop.png) · [Smartphone](docs/screenshots/verbrauch-dark-smartphone.png).
 
-## Version 1.2.1 – Energieberichte und Software-Updates
+## Version 1.2.2 – Updates, Benutzermenü und Berichtsarchiv
 
-Als Systemadministrator **Einstellungen → Software-Updates** unten in der Seitenleiste öffnen. In Version 1.2.0 befindet sich die Funktion noch auf der Übersicht. Neue PDF-Berichte verwenden das Logo in der Kopfzeile und ein kompaktes, anklickbares Inhaltsverzeichnis.
+- **Updates unter Windows** lassen sich nach der [einmaligen Einrichtung](docs/VERSION-1.2.md#updates-in-sysdatiq-einrichten) direkt unter **Einstellungen → Software-Updates** prüfen, installieren und zurücknehmen. Der Hintergrundprozess startet bei der Windows-Anmeldung. Die Systemadministration bestätigt jeden Versionswechsel.
+- **Abmelden** steht im Benutzermenü oben rechts. Über dasselbe Menü öffnen Sie die Einstellungen.
+- **Berichte erstellen und archivieren** ist zunächst eingeklappt. Aufklappen, um eine Version zu erstellen oder die kompakte Tabelle zu öffnen. PDF und Excel sind direkt in der Zeile verfügbar. **Details** führt zu Datenstand und Freigabe.
 
 [Berichtsvorlagen, erstes Update und Rollback](docs/VERSION-1.2.md) · [Jahresvergleich (PDF)](docs/muster/Energiebericht.pdf) · [Ohne Vergleich (PDF)](docs/muster/OhneVergleich.pdf)
-
-Bei verwalteten Updates die Anwendung über Update-Start.cmd im bisherigen Projektordner starten. Der Helfer verwendet ein separates Compose-Projekt für den jeweils neuen Datenstand.
 
 ## Version 1.1 – Energieberichte und Managementbewertung
 
@@ -134,7 +134,7 @@ docker compose -p sysdatiq up --build --force-recreate -d --wait
 
 Falls du bisher ZIP-Dateien verwendest: Die neuen Quelldateien in **denselben Projektordner** übernehmen; die bestehende `.env` behalten und anschließend denselben Compose-Befehl ausführen. In der `.env` bleiben `COMPOSE_PROJECT_NAME=sysdatiq`, `APP_PORT=8080` und die bisherigen Datenbankwerte erhalten. Der Projektname muss der bestehenden Installation entsprechen; er bestimmt die verwendeten Volumes.
 
-Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 10` und `version: "1.2.1"`.
+Danach den Browser mit `Strg+F5` neu laden. `/api/health` liefert `phase: 10` und `version: "1.2.2"`.
 
 Die neue Migration ergänzt die vorhandene Datenbank. Kunden, Benutzer, Passwörter und bisherige Daten bleiben erhalten. Das persistente `blob_data`-Volume enthält private Dateien. **Kein `down -v` zum Aktualisieren verwenden.** Bereits vorhandene Kataster- und Messdaten werden übernommen. Ein Upgrade aus Phase 1 beginnt mit einem leeren technischen Kataster, das über die Oberfläche aufgebaut wird. Die umfangreiche Demo-Struktur wird ausschließlich bei einer neuen, leeren Demo-Datenbank erzeugt.
 

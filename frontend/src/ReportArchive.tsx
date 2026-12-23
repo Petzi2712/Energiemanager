@@ -1,5 +1,5 @@
 import {modes} from "./Monthly";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, download, type Session } from "./api";
 import { ErrorBox, Field, Dialog } from "./ui";
@@ -33,6 +33,7 @@ export function ReportArchive({
   definitions: Definition[];
 }) {
   const admin = session.role === "SystemAdmin",
+    [expanded, setExpanded] = useState<string|null>(null),
     [selected, setSelected] = useState(""),
     [form, setForm] = useState(initialAnalysis),
     [busy, setBusy] = useState(false),
@@ -47,12 +48,14 @@ export function ReportArchive({
     enabled: !!customerId,
   });
   const definition = definitions.find((d) => d.id === selected);
-  async function action(fn: () => Promise<void>) {
+  const reports = q.data ?? [];
+  const released = new Set(reports.map(r=>r.releasedFrom));
+  async function action(fn: () => Promise<void>, refresh=false) {
     setError(null);
     setBusy(true);
     try {
       await fn();
-      await q.refetch();
+      if (refresh) await q.refetch();
     } catch (e) {
       setError(e);
     } finally {
@@ -60,13 +63,12 @@ export function ReportArchive({
     }
   }
   return (
-    <section className="panel report-archive">
-      <h2>Berichte erstellen und archivieren</h2>
-      <p>
-        PDF und Excel werden aus einem eingefrorenen Datenstand erzeugt. Spätere
-        Korrekturen verändern archivierte Dateien nicht. Eine Freigabe erzeugt
-        eine weitere Version aus denselben Daten.
-      </p>
+    <details className="panel report-archive">
+      <summary>
+        <h2>Berichte erstellen und archivieren</h2>
+        <span className="archive-count">{reports.length} {reports.length===1?"Version":"Versionen"}</span>
+      </summary>
+      <p className="subtle">Archivierte Dateien bleiben unverändert. Jede Freigabe erzeugt eine eigene Version.</p>
       <ErrorBox error={error || q.error} />
       {notice && (
         <p className="notice success" role="status">
@@ -84,8 +86,9 @@ export function ReportArchive({
                 "POST",
                 { version: definition.version, analysis: form },
               );
-              setNotice("Berichtsversion mit PDF/Excel gespeichert.");
-            });
+              setNotice("Berichtsversion gespeichert.");
+              setExpanded(null);
+            }, true);
           }}
         >
           <Field label="Vorlage für Berichtserstellung">
@@ -124,97 +127,51 @@ export function ReportArchive({
           </button>
         </form>
       )}
-      <div className="report-cards">
-        {q.data?.map((r) => (
-          <article className="report-card" key={r.id}>
-            <h3>
-              {r.name} · v{r.sequence}
-            </h3>
-            <p>
-              <span
-                className={`badge ${r.status === "Freigegeben" ? "positive" : ""}`}
-              >
-                {r.status}
-              </span>{" "}
-              · {new Date(r.createdAt).toLocaleString("de-DE")} · {r.createdBy}
-            </p>
-            <small className="snapshot-hash">
-              Datenstand SHA-256: {r.snapshotHash}
-            </small>
-            <div className="button-row">
-              {r.pdf && (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    void action(() =>
-                      download(
-                        `/reports/${customerId}/generated/${r.id}/pdf`,
-                        "Bericht.pdf",
-                      ),
-                    )
-                  }
-                >
-                  PDF herunterladen
-                </button>
-              )}
-              {r.excel && (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    void action(() =>
-                      download(
-                        `/reports/${customerId}/generated/${r.id}/xlsx`,
-                        "Bericht.xlsx",
-                      ),
-                    )
-                  }
-                >
-                  Excel herunterladen
-                </button>
-              )}
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void action(async () =>
-                    setPreview(
-                      await api(
-                        `/reports/${customerId}/generated/${r.id}/snapshot`,
-                      ),
-                    ),
-                  )
-                }
-              >
-                Datenstand ansehen
-              </button>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void action(() =>
-                    download(
-                      `/reports/${customerId}/generated/${r.id}/snapshot`,
-                      "Datenstand.json",
-                    ),
-                  )
-                }
-              >
-                JSON-Datenstand
-              </button>
-              {admin &&
-                r.status === "Entwurf" &&
-                !q.data?.some((x) => x.releasedFrom === r.id) && (
-                  <button
-                    onClick={() => {
-                      setRelease(r);
-                      setReason("");
-                    }}
-                  >
-                    Version freigeben
-                  </button>
-                )}
-            </div>
-          </article>
-        ))}
-      </div>
+      {q.isLoading && <p role="status">Archiv wird geladen …</p>}
+      {reports.length>0&&<table className="archive-table" aria-label="Archivierte Berichtsversionen">
+        <thead>
+          <tr><th scope="col">Bericht und Version</th><th scope="col" className="archive-date"><span>Erstellt</span></th>
+            <th scope="col" className="archive-actions">Dateien und Aktionen</th></tr>
+        </thead>
+        <tbody>
+          {reports.map(r=>{
+            const url = `/reports/${customerId}/generated/${r.id}`;
+            const open = expanded===r.id;
+            const created = new Date(r.createdAt).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"});
+            return <Fragment key={r.id}>
+              <tr className={open?"archive-selected":""}>
+                <th scope="row">
+                  <h3>{r.name} · v{r.sequence}</h3>
+                  <span className={`badge ${r.status==="Freigegeben"?"positive":""}`}>{r.status}</span>
+                </th>
+                <td className="archive-date"><time dateTime={r.createdAt}>{created}</time><small>{r.createdBy}</small></td>
+                <td><div className="archive-actions">
+                  {r.pdf&&<button aria-label="PDF herunterladen" disabled={busy}
+                    onClick={()=>void action(()=>download(url+"/pdf","Bericht.pdf"))}>PDF</button>}
+                  {r.excel&&<button aria-label="Excel herunterladen" disabled={busy}
+                    onClick={()=>void action(()=>download(url+"/xlsx","Bericht.xlsx"))}>Excel</button>}
+                  <button aria-expanded={open} aria-controls={open?"report-"+r.id:undefined}
+                    onClick={()=>setExpanded(open?null:r.id)}>Details <span aria-hidden="true">{open?"▴":"▾"}</span></button>
+                </div></td>
+              </tr>
+              {open&&<tr id={"report-"+r.id} className="archive-details">
+                <td colSpan={3}>
+                  <span className="archive-author">Erstellt am {created} · {r.createdBy}</span>
+                  <small className="snapshot-hash">Datenstand SHA-256 · {r.snapshotHash}</small>
+                  <div className="button-row">
+                    <button disabled={busy} onClick={()=>void action(async()=>{
+                      setPreview(await api(url+"/snapshot"));
+                    })}>Datenstand ansehen</button>
+                    <button disabled={busy} onClick={()=>void action(()=>download(url+"/snapshot","Datenstand.json"))}>JSON-Datenstand</button>
+                    {admin&&r.status==="Entwurf"&&!released.has(r.id)&&
+                      <button disabled={busy} onClick={()=>{setRelease(r);setReason("");}}>Version freigeben</button>}
+                  </div>
+                </td>
+              </tr>}
+            </Fragment>;
+          })}
+        </tbody>
+      </table>}
       {q.data?.length === 0 && <p>Noch keine erzeugten Berichte.</p>}
       {preview && (
         <Dialog
@@ -244,7 +201,8 @@ export function ReportArchive({
                 );
                 setRelease(null);
                 setNotice("Freigegebene Version archiviert.");
-              });
+                setExpanded(null);
+              }, true);
             }}
           >
             <Field label="Begründung der Freigabe">
@@ -262,6 +220,6 @@ export function ReportArchive({
           </form>
         </Dialog>
       )}
-    </section>
+    </details>
   );
 }

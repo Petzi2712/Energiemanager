@@ -2,6 +2,8 @@
 import argparse
 from contextlib import contextmanager
 import io
+import logging
+from logging.handlers import RotatingFileHandler
 import json
 import os
 from pathlib import Path
@@ -87,8 +89,15 @@ def prepare(folder, release):
 
 
 def run(*args, stdin=None, timeout=180, visible=False):
+    # pythonw has no console. Do not open a window for every Docker poll.
+    options = {}
+    if os.name == "nt" and sys.stdout is None:
+        options = dict(creationflags=subprocess.CREATE_NO_WINDOW, stderr=subprocess.PIPE)
+        if stdin is None:
+            options["stdin"] = subprocess.DEVNULL
+        visible = False
     result = subprocess.run(["docker", *args], input=stdin, timeout=timeout,
-                            stdout=None if visible else subprocess.PIPE, check=True)
+                            stdout=None if visible else subprocess.PIPE, check=True, **options)
     return result.stdout or b""
 
 
@@ -275,6 +284,8 @@ def exchange(state, offer):
 def authorize(job, offer, current):
     if not isinstance(job, dict) or job.get("ticket") != offer["ticket"] or offer["busy"]:
         return None
+    if job.get("action") == "check" and job.get("version") == current:
+        return "check"
     if job.get("action") == "update" and offer["latest"] and job.get("version") == offer["latest"]:
         if semver(offer["latest"]) > semver(current):
             return "update"
@@ -302,47 +313,64 @@ def building(state, offer):
         worker.join()
 
 
-def watch(state):
+def watch(state, background=False):
     next_check = 0
     release = None
-    message = "Update-Helfer verbunden."
+    message = ""
+    failed = False
     ticket = secrets.token_hex(24)
-    while True:
+    while not background or (DATA/"background.enabled").is_file():
         if time.monotonic() >= next_check:
             try:
                 new = github()
             except Exception as exc:
-                print("GitHub nicht erreichbar:", exc, flush=True)
+                logging.warning("GitHub nicht erreichbar (%s)", type(exc).__name__)
                 new = None
             if new != release:
                 ticket = secrets.token_hex(24)
             release = new
+            checked = int(time.time())
             next_check = time.monotonic()+300
         offer = dict(ticket=ticket, latest=release[0] if release else None,
                      commit=release[1] if release else None, busy=False,
-                     previous=(state.get("previous") or {}).get("version"), message=message)
+                     previous=(state.get("previous") or {}).get("version"), message=message,
+                     mode="background" if background else "manual", checkedAt=checked, failed=failed)
         job = exchange(state, offer)
         action = authorize(job, offer, state["active"]["version"])
-        if action:
+        if action == "check":
             ticket = secrets.token_hex(24)
-            progress = dict(offer, busy=True, ticket=ticket, message="Update wird vorbereitet. Bitte warten." if action == "update" else "Rückwechsel läuft.")
-            exchange(state, progress)
-            try:
-                update = action == "update"
-                with building(state, progress):
-                    target = prepare_slot(state["active"], release) if update else state["previous"]
-                exchange(state, dict(progress, message="Dienste werden umgeschaltet."))
-                switch(state, target, update)
-                message = "Erfolgreich umgeschaltet auf "+target["version"]+". Oberfläche neu laden."
-            except Exception as exc:
-                if state.get("switching"):
-                    raise
-                print("Fehler:", exc, flush=True)
-                message = "Umschaltung fehlgeschlagen. Aktueller Stand bleibt aktiv. Details im Helferfenster."
-            print(message, flush=True)
+            exchange(state, dict(offer, busy=True, ticket=ticket, message="GitHub wird geprüft …", failed=False))
             next_check = 0
-        else:
+            continue
+        if not action:
             time.sleep(6)
+            continue
+
+        ticket = secrets.token_hex(24)
+        update = action == "update"
+        progress = dict(offer, busy=True, ticket=ticket, failed=False,
+                        message="Paket wird geprüft und die neue Version wird gebaut." if update else "Rückwechsel läuft.")
+        exchange(state, progress)
+        try:
+            with building(state, progress):
+                target = prepare_slot(state["active"], release) if update else state["previous"]
+            exchange(state, dict(progress, message="Dienste werden umgeschaltet. Die Verbindung wird kurz unterbrochen."))
+            switch(state, target, update)
+            message = "Version "+target["version"]+" ist aktiv."
+            failed = False
+        except Exception as exc:
+            if state.get("switching"):
+                raise
+            failed = True
+            logging.error("Versionswechsel fehlgeschlagen (%s)", type(exc).__name__)
+            if isinstance(exc, RuntimeError):
+                reason = str(exc)
+            elif isinstance(exc, (OSError, zipfile.BadZipFile)):
+                reason = "Download und freien Speicherplatz prüfen."
+            else:
+                reason = "Docker Desktop, Speicherplatz und Internetverbindung prüfen."
+            message = "Wechsel fehlgeschlagen. Version "+state["active"]["version"]+" bleibt aktiv. "+reason
+        next_check = 0
 
 
 @contextmanager
@@ -359,13 +387,48 @@ def lock():
         yield
 
 
+def load_state():
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    for key in ("active", "previous", "switching"):
+        if key == "active" or state.get(key):
+            slot_for(state[key]["name"], state[key]["version"], state[key]["managed"])
+    return state
+
+
+def background_session():
+    with lock():
+        state = load_state()
+        recover(state)
+        start(state["active"])
+        watch(state, background=True)
+
+
+def background():
+    # Windows sign-in can precede Docker Desktop by several minutes. Only ever
+    # resume a project explicitly enrolled by the local setup wizard.
+    log = RotatingFileHandler(DATA/"background.log", maxBytes=128*1024,
+                              backupCount=1, encoding="utf-8")
+    logging.basicConfig(handlers=[log], format="%(asctime)s %(message)s", level=logging.INFO)
+    delay = 5
+    while (DATA/"background.enabled").is_file():
+        try:
+            background_session()
+        except Exception as exc:
+            logging.warning("Verbindung unterbrochen (%s). Neuer Versuch in %d s.", type(exc).__name__, delay)
+            time.sleep(delay)
+            delay = min(delay*2, 60)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["watch", "rollback", "start", "status"], default="watch", nargs="?")
+    parser.add_argument("mode", choices=["watch", "rollback", "start", "status", "background"], default="watch", nargs="?")
     args = parser.parse_args()
+    if args.mode == "background":
+        background()
+        return
     with lock():
         if STATE.exists():
-            state = json.loads(STATE.read_text(encoding="utf-8"))
+            state = load_state()
         else:
             name = config(None)["name"]
             state = dict(active=slot_for(name, running_version(None), False), previous=None)

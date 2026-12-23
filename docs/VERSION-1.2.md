@@ -1,4 +1,4 @@
-# sysDATIQ 1.2.1 · Berichtsvorlagen und Updates
+# sysDATIQ 1.2.2 · Berichtsvorlagen und Updates
 
 [Beispiel mit sechs Diagrammen und Vorjahr](muster/Energiebericht.pdf) · [Beispiel ohne Vergleich](muster/OhneVergleich.pdf)
 
@@ -11,6 +11,8 @@ Beide Berichte verwenden synthetische Messwerte. Archivierte Dateien behalten ih
 3. **Gleicher Zeitraum im Vorjahr** verschiebt beide Daten um ein Jahr. Aus dem 29. Februar wird im Vorjahr der 28. Februar. **Eigener Vergleichszeitraum** erlaubt einen anderen Zeitraum. **Ohne Vergleich** unterdrückt die Referenzabfrage, die Vorjahreswerte und die Excel-Referenzblätter. Einzelne Randablesungen vor Periodenbeginn können weiterhin für die Berechnung erforderlich sein.
 4. Bei PDF-Ausgabe ein bis sechs Diagramme wählen. Pfeile verändern die Reihenfolge. Absatzweise eigene Empfehlungen ergänzen und bei Bedarf das Maßnahmenverzeichnis aktivieren. Vorhandene Vorlagen starten mit horizontalen Balken und Vorjahr.
 5. Vorlage speichern und unten unter **Berichte erstellen und archivieren** auswählen. Optionale Bezugsgrößen und deren Quelle angeben. Dann eine neue Berichtsversion erstellen.
+
+Der Abschnitt [**Berichte erstellen und archivieren**](screenshots/berichtsarchiv-1.2.2.png) ist zunächst eingeklappt. Die Anzahl neben der Überschrift zählt die für diesen Kunden sichtbaren Versionen. Ein Klick öffnet den Bereich. In der Tabelle stehen pro Version der Status und die verfügbaren Downloads. **Details** zeigt den Datenstand, den JSON-Download und für die Systemadministration die Freigabe eines noch nicht freigegebenen Entwurfs. Auf schmalen Bildschirmen stehen auch Datum und Ersteller in den Details.
 
 Das Titelblatt enthält ein kompaktes, anklickbares Inhaltsverzeichnis. Reicht der Platz unter dem Berichtsprofil nicht aus, folgt das Verzeichnis auf eigenen Seiten. Jedes Kapitel beginnt auf einer neuen Seite. Die PDF-Lesezeichen führen direkt zum jeweiligen Kapitel.
 
@@ -31,6 +33,20 @@ Die Diagrammart wechselt ohne neue Berechnung. Nach einer Änderung des Zeitraum
 
 Kreise werden bei Lücken und bei einer Summe von null ausgelassen. Ein Strich steht für einen fehlenden Wert. Die detaillierten Zahlen sind in der Tabelle ablesbar. In der Webansicht ist die Tabelle aufklappbar.
 
+## Updates in sysDATIQ einrichten
+
+Für eine bestehende lokale Windows-Installation ab Version 1.2.0 mit Docker Desktop und [Python 3.10 oder neuer](https://www.python.org/downloads/windows/) einschließlich Tk und Python-Dateizuordnung. Für ein NAS mit Docker auf Linux muss der Helfer direkt auf dem Linux-Rechner laufen.
+
+1. Vor dem ersten Wechsel Datenbank, Dokumente, Schlüssel und .env extern sichern. Alle Benutzer speichern ihre Arbeit. Docker Desktop und die bisherige Anwendung laufen lassen. Ein eventuell geöffnetes Update-Fenster erst nach Ende laufender Aktionen schließen.
+2. Das [aktuelle Paket](https://codeload.github.com/Petzi2712/Energiemanager/zip/refs/heads/main) **separat entpacken**. Die bisherige Installation samt .env, compose.yaml und .sysdatiq-updates beibehalten.
+3. Im entpackten Paket **sysDATIQ-Setup.pyw** doppelklicken. Den **bisherigen Installationsordner** auswählen, zum Beispiel `C:\Energiemanager`. Die Einrichtung prüft die vorhandene Docker-Konfiguration und den laufenden Stand.
+4. **Aktivieren** registriert „sysDATIQ Updates“ für das aktuelle Windows-Konto und startet die Verbindung. In Docker Desktop den Start bei Anmeldung einschalten. Das Programm wartet beim Anmelden auf Docker und startet die zuletzt aktive Instanz. Für den laufenden Betrieb braucht kein Terminal geöffnet zu bleiben.
+5. Als Systemadministrator unter **Einstellungen → Software-Updates** die Zielversion prüfen und bestätigen. In Version 1.2.0 auf **Übersicht** wechseln. Ab Version 1.2.2 zeigt die Anwendung die Verbindung und die letzte GitHub-Prüfung an. **Jetzt prüfen** aktualisiert das Angebot. Erst **Update starten** bestätigt die Installation. Anschließend die Oberfläche neu laden.
+
+Die Registrierung geschieht lokal auf dem Docker-Rechner. Der Browser hat keinen direkten Docker-Zugriff. Das Programm läuft mit den Rechten des angemeldeten Benutzers und benötigt Zugriff auf Docker Desktop. Den Projektordner nur für vertrauenswürdige Personen schreibbar machen. Die Einrichtung legt `background.py` und `background.enabled` im Ordner `.sysdatiq-updates` an. Bei Verbindungsfehlern dort `background.log` prüfen. Ein erneuter Versuch erfolgt spätestens nach einer Minute, sobald der laufende Verbindungsversuch beendet ist.
+
+**Autostart deaktivieren** in derselben Einrichtung entfernt die Registrierung des gewählten Projekts und beendet die Verbindung nach der laufenden Aktion. Die Anwendung und ihre Daten bleiben erhalten. Zum Aktualisieren des lokalen Helfers die Verbindung zuerst deaktivieren und dann im neuen Paket wieder aktivieren. Wenn Docker auf einem anderen Rechner läuft, ist die Einrichtung dort vorzunehmen.
+
 ## Erstes Update von Version 1.1 unter Windows
 
 **Vor der ersten Nutzung an einer Kopie testen und eine externe Sicherung von Datenbank, Dokumenten, Schlüsseln und .env anlegen.** Der Umschaltvorgang wurde automatisiert mit simulierten Docker-Diensten geprüft. Die vollständige Umschaltung auf Windows mit Docker Desktop steht noch aus.
@@ -42,7 +58,7 @@ Benötigt werden Docker Desktop mit Linux-Containern, aktuellem Docker Compose v
 3. Im bisherigen Projektordner **Update-Start.cmd** doppelklicken. Der Helfer ermittelt die laufende Version über die lokale API. Bei 1.1 die angezeigte neue Versionsnummer als Bestätigung eintippen. Bei abweichendem Stand abbrechen und die Installation prüfen.
 4. Das Fenster offen lassen. Nach erfolgreicher Umschaltung die bisherige Adresse aufrufen und mit Strg+F5 neu laden. Anmeldung, Berichte, Messwerte und Dokumente prüfen.
 
-Für eine frische Installation zunächst wie im README beschrieben die .env anlegen und Docker Compose starten. Danach Update-Start.cmd öffnen. Unter Linux entspricht das dem Aufruf von `python3 scripts/update.py watch`.
+Für eine frische Installation zunächst wie im README beschrieben die .env anlegen und Docker Compose starten. Danach die Windows-Einrichtung verwenden. Unter Linux entspricht das dem Aufruf von `python3 scripts/update.py watch`.
 
 ## Künftige Aktualisierungen
 
@@ -56,9 +72,9 @@ Der Helfer baut Frontend und API vor der Unterbrechung. Er stoppt die bisherige 
 
 ## Betrieb und Rollback
 
-**Nach dem ersten verwalteten Update den ursprünglichen Projektordner, seine .env, die alte Instanz und .sysdatiq-updates aufbewahren.** Der aktive Stand hat einen eigenen Compose-Projektnamen. Die neuen Anwendungsquellen liegen unter .sysdatiq-updates im Verzeichnis der jeweiligen Instanz. Der ursprüngliche Quellordner und der Helfer selbst werden nicht überschrieben. Nach einem Rechnerneustart den Helfer erneut starten. Für den verwalteten Betrieb keine parallelen manuellen Compose-Starts und kein Löschen von Containern, Images oder Volumes vornehmen.
+**Nach dem ersten verwalteten Update den ursprünglichen Projektordner, seine .env, die alte Instanz und .sysdatiq-updates aufbewahren.** Der aktive Stand hat einen eigenen Compose-Projektnamen. Die neuen Anwendungsquellen liegen unter .sysdatiq-updates im Verzeichnis der jeweiligen Instanz. Der ursprüngliche Quellordner und der Helfer selbst werden nicht überschrieben. Im manuellen Betrieb ohne Windows-Autostart den Helfer nach einem Neustart erneut starten. Für den verwalteten Betrieb keine parallelen manuellen Compose-Starts und kein Löschen von Containern, Images oder Volumes vornehmen.
 
-- Bei laufendem Helfer unter **Einstellungen → Software-Updates** den **Rollback** wählen und den Rückwechsel bestätigen. Wenn die Oberfläche nicht funktioniert, den Helfer nach Abschluss laufender Arbeiten schließen und **Update-Rollback.cmd** öffnen. Die frühere Versionsnummer als Bestätigung eingeben.
+- Bei laufendem Helfer unter **Einstellungen → Software-Updates** den **Rollback** wählen und den Rückwechsel bestätigen. Wenn die Oberfläche nicht funktioniert, nach Abschluss laufender Arbeiten den Autostart deaktivieren oder den manuellen Helfer schließen und **Update-Rollback.cmd** öffnen. Die frühere Versionsnummer als Bestätigung eingeben. Anschließend bei Bedarf den Autostart wieder aktivieren.
 - Der vorherige Datenstand zum Zeitpunkt des Updates wird aktiv. Spätere Änderungen bleiben in der gestoppten neueren Instanz. Es gibt keine automatische Zusammenführung. Vor dem Rückwechsel zusätzliche Daten exportieren. Versandwarteschlangen und bereits ausgelöste Aktionen prüfen.
 - Der Helfer bietet jeweils den unmittelbar vorherigen Stand an. Nach dem Rückwechsel ist dieser Eintrag verbraucht. Ältere Projekte bleiben erhalten und belegen Speicher. Bei Rückkehr zu 1.1 steht die Schaltfläche in der Anwendung erst nach dem nächsten Update wieder zur Verfügung.
 - Für Sicherungen oder Wartung den Helfer bei ruhendem System schließen. `python scripts/update.py status` zeigt die Projektnamen und Versionen. Die beigefügten Bash-Skripte backup.sh und status.sh berücksichtigen die aktive Instanz mit Python 3. Externe Sicherungen und passende Quellversionen weiterhin separat aufbewahren.

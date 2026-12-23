@@ -142,6 +142,10 @@ for (const width of [1440, 390])
     await modal.getByLabel("Vergleich für die Vorlage",{exact:true}).selectOption("previous");
     await modal.getByRole("button",{name:"Berichtsvorlage speichern"}).click();
     await expect(modal).toHaveCount(0);
+    const archive = page.locator(".report-archive");
+    const toggle = archive.locator(":scope > summary");
+    await expect(archive.getByLabel("Vorlage für Berichtserstellung",{exact:true})).not.toBeVisible();
+    await toggle.click();
     await page
       .getByLabel("Vorlage für Berichtserstellung", { exact: true })
       .selectOption(definition.id);
@@ -151,7 +155,12 @@ for (const width of [1440, 390])
         exact: true,
       })
       .click();
-    const archive = page.locator(".report-archive");
+    await expect(archive.locator(".report-card")).toHaveCount(0);
+    const table = archive.getByRole("table", { name: "Archivierte Berichtsversionen" });
+    await expect(table).toBeVisible();
+    await toggle.click();
+    await expect(table).not.toBeVisible();
+    await toggle.click();
     await expect(
       archive.getByRole("heading", {
         name: "Energieanalyse Januar · v1",
@@ -173,6 +182,12 @@ for (const width of [1440, 390])
         Buffer.concat(chunks).subarray(0, signature.length).toString(),
       ).toBe(signature);
     }
+    await expect(archive.getByText(/Datenstand SHA-256/)).toHaveCount(0);
+    await table.getByRole("button",{name:"Details"}).click();
+    await expect(archive.getByText(/Datenstand SHA-256/)).toBeVisible();
+    expect(await table.evaluate(t=>t.clientWidth-Array.from(t.querySelectorAll("thead th")).reduce((w,el)=>w+el.clientWidth,0))).toBeLessThan(3);
+    await expect(archive.getByRole("button",{name:"JSON-Datenstand"})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThan(3);
     await archive
       .getByRole("button", { name: "Datenstand ansehen", exact: true })
       .click();
@@ -199,6 +214,10 @@ for (const width of [1440, 390])
     await expect(
       archive.getByText("Freigegeben", { exact: true }),
     ).toBeVisible();
+    await expect(archive.locator(".archive-count")).toHaveText("2 Versionen");
+    await table.getByRole("button",{name:"Details"}).last().click();
+    await expect(archive.getByRole("button",{name:"Version freigeben"})).toHaveCount(0);
+    await page.screenshot({path:`../artifacts/v08/archiv-${width}.png`,fullPage:true});
     // Erinnerungen dürfen erst nach Freigabe des neuen Kunden versendet werden.
     const path = "/api/intakes/" + customer.id;
     const token = (await (await page.request.get("/api/auth/csrf")).json())

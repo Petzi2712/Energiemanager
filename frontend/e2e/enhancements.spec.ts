@@ -92,12 +92,14 @@ for (const width of [1440, 390]) {
       .getByLabel("Kundenauswahl", { exact: true })
       .selectOption(customer.id);
     await page.getByRole("button", { name: "Mein Konto öffnen" }).click();
+    await page.getByRole("group", {name:"Benutzerkonto"}).getByRole("button", {name:"Einstellungen"}).click();
     await page.getByLabel("Darkmodus aktivieren", { exact: true }).check();
     await expect(page.getByLabel("Darkmodus aktivieren", { exact: true })).toBeEnabled();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.getByRole("button", { name: "Mein Konto öffnen" }).click();
+    await page.getByRole("group", {name:"Benutzerkonto"}).getByRole("button", {name:"Einstellungen"}).click();
     const motto = "Energie gemeinsam verstehen.\nNachhaltig besser werden.";
     await page.getByLabel("Leitspruch auf dem Anmeldebildschirm", { exact: true }).fill(motto);
     await page
@@ -213,10 +215,10 @@ for (const width of [1440, 390]) {
 
     await navigate(page, width, "Zähleranlagenbaum");
     const rootButton = page.locator(".structure-tree").getByRole("button", {
-      name: new RegExp("UI Hauptzähler " + suffix),
+      name: new RegExp("^UI Hauptzähler " + suffix),
     });
     const childButton = page.locator(".structure-tree").getByRole("button", {
-      name: new RegExp("UI Unterzähler " + suffix),
+      name: new RegExp("^UI Unterzähler " + suffix),
     });
     await rootButton.click();
     await expect(
@@ -288,9 +290,11 @@ for (const width of [1440, 390]) {
       ),
     ).toBeTruthy();
     await page.getByRole("button", { name: "Mein Konto öffnen" }).click();
+    await page.getByRole("group", {name:"Benutzerkonto"}).getByRole("button", {name:"Einstellungen"}).click();
     await page.getByLabel("Darkmodus aktivieren", { exact: true }).uncheck();
     await expect(page.getByLabel("Darkmodus aktivieren", { exact: true })).toBeEnabled();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.getByRole("button", { name: "Mein Konto öffnen" }).click();
     await page.getByRole("button", { name: "Abmelden", exact: true }).click();
     await expect(page.locator(".login-motto")).toHaveText(motto);
     await mutate(page, "/auth/login", {
