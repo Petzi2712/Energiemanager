@@ -17,25 +17,30 @@ import { MeterOverview } from "./MeterOverview";
 import { TheoreticalBalance } from "./TheoreticalBalance";
 import { ExcelTools } from "./ExcelTools";
 import { DeleteDialog } from "../DeleteDialog";
+import { TechnologyIcon } from "./TechnologyIcon";
+import type { MeterFocus } from "./Consumption";
 import { CopyNode } from "./CopyNode";
 
 export function TechnicalStudio({
   session,
   tenant,
   mode,
+  initial,
+  onAnalyse,
 }: {
   session: Session;
   tenant: string;
   mode: string;
+  initial?: MeterFocus;
+  onAnalyse: (focus: MeterFocus) => void;
 }) {
   const admin = session.role === "SystemAdmin";
-  const [customer, setCustomer] = useState(
-    tenant || session.customers[0]?.id || "",
-  );
+  const customer = tenant || session.customers[0]?.id || "";
   const [selected, setSelected] = useState<{
     type: "node" | "point" | "overview";
     id: string;
-  } | null>(null);
+  } | null>(initial ? { type: "point", id: initial.view.point.id } : null);
+  const [treeOpen, setTreeOpen] = useState(true);
   const [search, setSearch] = useState("");
   const [copying, setCopying] = useState<NodeView["node"] | null>(null);
   const [deleting, setDeleting] = useState<NodeView["node"] | null>(null);
@@ -46,14 +51,11 @@ export function TechnicalStudio({
     parentPointId: string | null;
   } | null>(null);
   const [edit, setEdit] = useState<{
-    type: "node" | "point" | "assignment";
+    type: "node" | "point" | "assignment" | "folder";
+    parentPointId?: string;
     id?: string;
     parentId?: string;
   } | null>(null);
-  useEffect(() => {
-    setCustomer(tenant || session.customers[0]?.id || "");
-    setSelected(null);
-  }, [tenant, session.customers]);
   const q = useQuery({
     queryKey: ["technical", customer],
     queryFn: () => api<Tree>(`/technical/${customer}/tree`),
@@ -81,6 +83,8 @@ export function TechnicalStudio({
   };
   const onSaved = async (id?: string, type?: "node" | "point") => {
     setEdit(null);
+    setSearch("");
+    collapse({});
     await refresh();
     if (id && type) setSelected({ type, id });
   };
@@ -151,11 +155,21 @@ export function TechnicalStudio({
                 ? "Ziehen, um die Hierarchie zu ändern. Alternativ „Zuordnung ändern“ verwenden."
                 : undefined
             }
-            onClick={() => setSelected({ type: "point", id: p.point.id })}
+            onClick={() => {
+              setSelected({ type: "point", id: p.point.id });
+              if (window.matchMedia("(max-width:760px)").matches)
+                document
+                  .querySelector(".technical-detail")
+                  ?.scrollIntoView({ block: "start" });
+            }}
           >
-            <span aria-hidden="true" className="meter-dot">
-              ◴
-            </span>
+            <TechnologyIcon
+              view={p}
+              asset={
+                tree.nodes.find(x => x.node.measuringPointId === p.point.id)?.node.assetType ||
+                tree.nodes.find(x => x.node.id === p.assignment.nodeId)?.node.assetType
+              }
+            />
             <span>
               {p.point.name}
               <small>
@@ -172,26 +186,35 @@ export function TechnicalStudio({
       </li>
     );
   }
+  const visibleNodes = new Set<string>();
+  if (search) {
+    const include = (id: string | null) => {
+      while (id && !visibleNodes.has(id)) {
+        visibleNodes.add(id);
+        id = tree.nodes.find((x) => x.node.id === id)?.node.parentId ?? null;
+      }
+    };
+    for (const { node } of tree.nodes)
+      if (matches(node.name + " " + node.number)) include(node.id);
+    if (mode === "meters")
+      for (const p of tree.points)
+        if (!p.assignment.parentPointId && meterMatches(p))
+          include(p.assignment.nodeId);
+  }
   function nodeBranch(v: NodeView): React.ReactNode {
     const n = v.node;
     const children = tree.nodes.filter((x) => x.node.parentId === n.id);
     const meters = tree.points.filter(
       (x) => x.assignment.nodeId === n.id && !x.assignment.parentPointId,
     );
-    if (
-      mode === "kataster" &&
-      search &&
-      !matches(`${n.name} ${n.number}`) &&
-      !children.length
-    )
-      return null;
+    if (search && !visibleNodes.has(n.id)) return null;
     return (
       <li key={n.id}>
         <details
           open={
-            search || n.kind === "Site" || n.kind === "Building"
-              ? true
-              : undefined
+            !!search ||
+            mode === "meters" ||
+            ["Site", "Building"].includes(n.kind)
           }
         >
           <summary
@@ -212,42 +235,43 @@ export function TechnicalStudio({
             }}
             className={dragging && mode === "meters" ? "drop-zone" : undefined}
           >
-            <span aria-hidden="true">
-              {n.kind === "Site" ? "⌂" : n.kind === "Building" ? "▤" : "◇"}
-            </span>
+            <svg
+              aria-hidden="true"
+              className="node-symbol"
+              viewBox="0 0 24 24"
+              width="17"
+              height="17"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            >
+              {n.kind === "Building" ? (
+                <path d="M4 21V4h16v17H4Zm4-13h2m4 0h2m-8 5h2m4 0h2m-6 8v-4h4v4" />
+              ) : (
+                <path fill="#ffe5c7" d="M2 5h8l2 3h10v12H2zM2 10h20" />
+              )}
+            </svg>
             <button
               className={selected?.id === n.id ? "current" : ""}
               onClick={() => setSelected({ type: "node", id: n.id })}
             >
               {n.name}
               <small>
-                {kinds[n.kind]} · {n.number}
+                {n.kind === "Folder" ? "" : kinds[n.kind] + " · " + n.number}
                 {!n.isActive ? " · Inaktiv" : ""}
               </small>
             </button>
           </summary>
           <ul>
-            {mode === "meters" &&
-              Object.entries(media).map(([medium, label]) => {
-                const group = meters.filter(
-                  (p) =>
-                    p.point.medium === medium && (!search || meterMatches(p)),
-                );
-                return group.length ? (
-                  <li className="media-group" key={medium}>
-                    <details open>
-                      <summary>{label}</summary>
-                      <ul>{group.map((p) => meterBranch(p))}</ul>
-                    </details>
-                  </li>
-                ) : null;
-              })}
+            {mode === "meters" && meters.map((p) => meterBranch(p))}
             {children.map(nodeBranch)}
           </ul>
         </details>
       </li>
     );
   }
+  const siteCount = tree.nodes.filter((x) => x.node.kind === "Site").length;
   return (
     <>
       <ErrorBox error={q.error} />
@@ -259,48 +283,62 @@ export function TechnicalStudio({
               : "Messstellen und Geräte"}
           </h2>
           <p className="subtle">
-            {tree.nodes.filter((x) => x.node.kind === "Site").length} Standorte
-            ·{" "}
+            {siteCount} {siteCount === 1 ? "Standort" : "Standorte"} ·{" "}
             {mode === "meters"
-              ? `${tree.points.length} Messstellen`
+              ? `${tree.points.length} ${tree.points.length === 1 ? "Messstelle" : "Messstellen"}`
               : `${tree.nodes.filter((x) => x.node.kind === "ConsumerAsset").length} Hardwareeinträge`}
           </p>
         </div>
-        {admin && (
-          <div className="toolbar-actions">
-            <button onClick={() => setEdit({ type: "node" })}>
-              + Standort anlegen
+        <div className="toolbar-actions">
+          {mode === "meters" && (
+            <button
+              aria-controls="meter-tree"
+              aria-expanded={treeOpen}
+              onClick={() => setTreeOpen(!treeOpen)}
+            >
+              {treeOpen ? "Baum einklappen" : "Baum anzeigen"}
             </button>
-            {mode === "meters" && (
-              <button
-                className="primary"
-                disabled={!tree.nodes.length}
-                onClick={() =>
-                  setEdit({ type: "point", parentId: node?.node.id })
-                }
-              >
-                + Messstelle anlegen
+          )}
+          {mode === "meters" && customer && (
+            <>
+              <ExcelTools
+                key={customer}
+                customerId={customer}
+                points={tree.points}
+                canWrite={session.role !== "Reader"}
+                onImported={refresh}
+              />
+            </>
+          )}
+          {admin && (
+            <>
+              <button onClick={() => setEdit({ type: "node" })}>
+                + Standort anlegen
               </button>
-            )}
-          </div>
-        )}
-      </section>
-      {mode === "meters" && customer && (
-        <div className="excel-toolbar">
-          <ExcelTools
-            key={customer}
-            customerId={customer}
-            points={tree.points}
-            canWrite={session.role !== "Reader"}
-            onImported={refresh}
-          />
+              {mode === "meters" && (
+                <button
+                  className="primary"
+                  disabled={!tree.nodes.length}
+                  onClick={() =>
+                    setEdit({ type: "point", parentId: node?.node.id })
+                  }
+                >
+                  + Messstelle anlegen
+                </button>
+              )}
+            </>
+          )}
         </div>
-      )}
+      </section>
       {!customer ? (
         <p>Keine Kundenfreigabe vorhanden.</p>
       ) : (
-        <div className="technical-layout">
-          <aside className="structure-panel">
+        <div
+          className={
+            treeOpen ? "technical-layout" : "technical-layout tree-closed"
+          }
+        >
+          <aside id="meter-tree" hidden={!treeOpen} className="structure-panel">
             <label className="search">
               <span>Struktur durchsuchen</span>
               <input
@@ -314,10 +352,11 @@ export function TechnicalStudio({
               {mode === "kataster" ? "ANLAGENKATASTER" : "ZÄHLERANLAGENBAUM"}
             </div>
             {admin && mode === "meters" && (
-              <p className="subtle drag-help">
-                Zähler auf einen Zähler ziehen, um ihn unterzuordnen. Auf einen
-                Anlagenknoten ziehen, um ihn als Hauptzähler zuzuordnen.
-              </p>
+              <details className="subtle drag-help">
+                <summary>So verschieben Sie Zähler</summary>
+                Ziehen Sie einen Zähler auf einen anderen Zähler, um ihn
+                unterzuordnen. Auf einem Ordner wird er zum Hauptzähler.
+              </details>
             )}
             {mode === "meters" && (
               <button
@@ -350,6 +389,19 @@ export function TechnicalStudio({
             ) : mode === "meters" && point && selected?.type === "point" ? (
               <MeterPanel
                 key={point.point.id}
+                initial={
+                  initial?.view.point.id === point.point.id
+                    ? initial
+                    : undefined
+                }
+                onAnalyse={onAnalyse}
+                onChild={() =>
+                  setEdit({
+                    type: "point",
+                    parentId: point.assignment.nodeId,
+                    parentPointId: point.point.id,
+                  })
+                }
                 view={point}
                 tree={tree}
                 admin={admin}
@@ -399,6 +451,19 @@ export function TechnicalStudio({
                           Eintrag kopieren
                         </button>
                       )}
+                      {node.node.kind !== "ConsumerAsset" &&
+                        mode === "meters" && (
+                          <button
+                            onClick={() =>
+                              setEdit({
+                                type: "folder",
+                                parentId: node.node.id,
+                              })
+                            }
+                          >
+                            + Unterordner
+                          </button>
+                        )}
                       {node.node.kind !== "ConsumerAsset" && (
                         <button
                           onClick={() =>
@@ -520,8 +585,9 @@ export function TechnicalStudio({
           }}
         />
       )}
-      {edit?.type === "node" && (
+      {(edit?.type === "node" || edit?.type === "folder") && (
         <NodeForm
+          folder={edit.type === "folder"}
           customerId={customer}
           node={tree.nodes.find((x) => x.node.id === edit.id)?.node}
           parent={tree.nodes.find((x) => x.node.id === edit.parentId)?.node}
@@ -535,6 +601,9 @@ export function TechnicalStudio({
           customerId={customer}
           view={tree.points.find((x) => x.point.id === edit.id)}
           nodeId={edit.parentId}
+          parentMeter={tree.points.find(
+            (x) => x.point.id === edit.parentPointId,
+          )}
           tree={tree}
           onClose={() => setEdit(null)}
           onSaved={(id) => onSaved(id, "point")}

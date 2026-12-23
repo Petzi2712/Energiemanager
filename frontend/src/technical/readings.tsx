@@ -4,7 +4,7 @@ import { api, ApiError, date } from "../api";
 import { Badge, Dialog, ErrorBox, Field } from "../ui";
 import { DeviceFields, type DeviceForm } from "./forms";
 import { DeleteDialog } from "../DeleteDialog";
-import { Consumption } from "./Consumption";
+import { Consumption, type MeterFocus } from "./Consumption";
 import { ExcelTools } from "./ExcelTools";
 import {
   events,
@@ -159,6 +159,9 @@ export function Documents({
   );
 }
 export function MeterPanel({
+  onAnalyse,
+  initial,
+  onChild,
   view,
   tree,
   admin,
@@ -174,6 +177,9 @@ export function MeterPanel({
   canWrite: boolean;
   refresh: () => Promise<void>;
   onEdit: () => void;
+  onAnalyse: (focus: MeterFocus) => void;
+  initial?: MeterFocus;
+  onChild: () => void;
   onAssignment: () => void;
   onDeleted: () => Promise<void>;
 }) {
@@ -214,13 +220,28 @@ export function MeterPanel({
   return (
     <>
       <ErrorBox error={q.error} />
-      <section className="panel">
+      <Consumption
+        key={view.latestReading?.at}
+        onManage={() =>
+          document
+            .getElementById("meter-info")
+            ?.scrollIntoView({ block: "start" })
+        }
+        view={view}
+        initial={
+          initial?.view.latestReading?.at === view.latestReading?.at
+            ? initial?.settings
+            : undefined
+        }
+        onAnalyse={onAnalyse}
+      />
+      <section id="meter-info" className="panel meter-info">
         <div className="section-heading">
           <div>
             <span className="eyebrow">
               {media[p.medium]} · {p.number}
             </span>
-            <h2>{p.name}</h2>
+            <h2>Gerät und Ablesung</h2>
           </div>
           <Badge active={p.isActive}>{p.isActive ? "Aktiv" : "Inaktiv"}</Badge>
         </div>
@@ -274,6 +295,7 @@ export function MeterPanel({
           )}
           {admin && (
             <>
+              {p.isActive && <button onClick={onChild}>+ Unterzähler</button>}
               <button onClick={onEdit}>Messstelle bearbeiten</button>
               <button onClick={onAssignment}>Zuordnung ändern</button>
               <button className="danger" onClick={() => setRemove(true)}>
@@ -334,7 +356,6 @@ export function MeterPanel({
           onSaved={reload}
         />
       )}
-      <Consumption pointId={p.id} version={p.version} />
       <ReadingHistory
         data={data}
         unit={p.unit}

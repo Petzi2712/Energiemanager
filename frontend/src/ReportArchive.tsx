@@ -1,3 +1,4 @@
+import { DeleteDialog } from "./DeleteDialog";
 import {modes} from "./Monthly";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ type Report = {
   status: string;
   createdAt: string;
   createdBy: string;
-  releasedFrom: string | null;
+  hasRelease: boolean;
   snapshotHash: string;
   pdf: boolean;
   excel: boolean;
@@ -40,6 +41,7 @@ export function ReportArchive({
     [error, setError] = useState<unknown>(null),
     [notice, setNotice] = useState(""),
     [preview, setPreview] = useState<{ analysis: AnalysisResult;definition?:Definition } | { lines:string[] } | null>(null),
+    [remove, setRemove] = useState<Report | null>(null),
     [release, setRelease] = useState<Report | null>(null),
     [reason, setReason] = useState("");
   const q = useQuery({
@@ -49,7 +51,6 @@ export function ReportArchive({
   });
   const definition = definitions.find((d) => d.id === selected);
   const reports = q.data ?? [];
-  const released = new Set(reports.map(r=>r.releasedFrom));
   async function action(fn: () => Promise<void>, refresh=false) {
     setError(null);
     setBusy(true);
@@ -163,8 +164,9 @@ export function ReportArchive({
                       setPreview(await api(url+"/snapshot"));
                     })}>Datenstand ansehen</button>
                     <button disabled={busy} onClick={()=>void action(()=>download(url+"/snapshot","Datenstand.json"))}>JSON-Datenstand</button>
-                    {admin&&r.status==="Entwurf"&&!released.has(r.id)&&
+                    {admin&&r.status==="Entwurf"&&!r.hasRelease&&
                       <button disabled={busy} onClick={()=>{setRelease(r);setReason("");}}>Version freigeben</button>}
+                    {admin&&<button className="danger" disabled={busy} onClick={()=>setRemove(r)}>Version löschen</button>}
                   </div>
                 </td>
               </tr>}
@@ -173,6 +175,13 @@ export function ReportArchive({
         </tbody>
       </table>}
       {q.data?.length === 0 && <p>Noch keine erzeugten Berichte.</p>}
+      {remove&&<DeleteDialog title="Berichtsversion löschen"
+        path={`/reports/${customerId}/generated/${remove.id}`} version={remove.sequence}
+        description={`„${remove.name}“ · v${remove.sequence} (${remove.status}) einschließlich Dateien und Datenstand endgültig löschen? Die Vorlage und andere Versionen bleiben erhalten.`}
+        onClose={()=>setRemove(null)} onDeleted={async()=>{
+          setRemove(null); setExpanded(null); setNotice("Berichtsversion gelöscht.");
+          await q.refetch();
+        }}/>}
       {preview && (
         <Dialog
           title="Archivierter Datenstand"

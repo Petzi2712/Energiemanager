@@ -15,13 +15,13 @@ test("Version anzeigen, abbrechen und nur bestätigten Stand anfordern",async({p
       actions.push(command.postDataJSON());
       await route.fulfill({status:202,body:""});
     } else await route.fulfill({json:{
-      current:"1.2.2", latest:"1.3.0", upgrade:true,
-      offer:{latest:"1.3.0",ticket:"test",previous:"1.1.0",message:"Verbunden",busy:false,commit:"a".repeat(40)}
+      current:"1.3.0", latest:"1.4.0", upgrade:true,
+      offer:{latest:"1.4.0",ticket:"test",previous:"1.1.0",message:"Verbunden",busy:false,commit:"a".repeat(40)}
     }});
   });
   await page.goto("/");
   const settings = page.getByRole("button",{name:"Einstellungen",exact:true});
-  const updates = page.getByRole("heading",{name:"Software-Updates · 1.2.2"});
+  const updates = page.getByRole("heading",{name:"Software-Updates · 1.3.0"});
   const notice = page.getByRole("button",{name:"Zu den Einstellungen"});
   await expect(notice).toBeVisible();
   await expect(updates).toHaveCount(0);
@@ -33,15 +33,15 @@ test("Version anzeigen, abbrechen und nur bestätigten Stand anfordern",async({p
   await expect(notice).toBeVisible();
   await settings.click();
   await expect(updates).toBeVisible();
-  await expect(page.getByText("Version 1.3.0 ist auf GitHub verfügbar.")).toBeVisible();
+  await expect(page.getByText("Version 1.4.0 ist auf GitHub verfügbar.")).toBeVisible();
   await page.getByRole("button",{name:"Rollback auf 1.1.0"}).click();
   await expect(page.getByRole("dialog")).toContainText("Änderungen seit dem Update");
   await page.getByRole("button",{name:"Abbrechen"}).click();
-  await page.getByRole("button",{name:"Auf 1.3.0 aktualisieren"}).click();
+  await page.getByRole("button",{name:"Auf 1.4.0 aktualisieren"}).click();
   expect(actions).toHaveLength(0);
   await page.getByRole("button",{name:"Update starten"}).click();
   await expect(page.getByText(/Auftrag bestätigt/)).toBeVisible();
-  expect(actions).toEqual([{ticket:"test",action:"update",version:"1.3.0"}]);
+  expect(actions).toEqual([{ticket:"test",action:"update",version:"1.4.0"}]);
 });
 
 test("Einrichtung und Versionsprüfung im Hintergrund ohne Installation",async({page})=>{
@@ -59,7 +59,7 @@ test("Einrichtung und Versionsprüfung im Hintergrund ohne Installation",async({
       actions.push(command.postDataJSON());
       await route.fulfill({status:202,body:""});
     } else await route.fulfill({json:{
-      current:"1.2.2",latest:actions.length?"1.3.0":"1.2.2",upgrade:!!actions.length,
+      current:"1.3.0",latest:actions.length?"1.4.0":"1.3.0",upgrade:!!actions.length,
       offer:connected?{ticket:actions.length?"next":"start",previous:null,message:"",busy:false,
         checkedAt:1780000000,mode:"background",commit:"a".repeat(40)}:null
     }});
@@ -72,6 +72,6 @@ test("Einrichtung und Versionsprüfung im Hintergrund ohne Installation",async({
   await page.getByRole("button",{name:"Status abrufen"}).click();
   await expect(page.getByText(/Hintergrunddienst verbunden/)).toBeVisible();
   await page.getByRole("button",{name:"Jetzt prüfen"}).click();
-  await expect(page.getByRole("button",{name:"Auf 1.3.0 aktualisieren"})).toBeVisible();
-  expect(actions).toEqual([{ticket:"start",action:"check",version:"1.2.2"}]);
+  await expect(page.getByRole("button",{name:"Auf 1.4.0 aktualisieren"})).toBeVisible();
+  expect(actions).toEqual([{ticket:"start",action:"check",version:"1.3.0"}]);
 });

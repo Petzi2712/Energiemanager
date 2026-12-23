@@ -150,6 +150,7 @@ export type Detail = {
 };
 export const kinds: Record<string, string> = {
   Site: "Standort",
+  Folder: "Ordner",
   Building: "Gebäude",
   Area: "Bereich / Anlage",
   Distribution: "Verteilung",

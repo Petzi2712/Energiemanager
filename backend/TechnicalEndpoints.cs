@@ -6,7 +6,7 @@ namespace Energy;
 public static class TechnicalEndpoints
 {
     public record CopyInput(Guid ParentId, string Number, string Name, bool IncludeChildren, int Version);
-    public static readonly string[] Kinds = ["Site", "Building", "Area", "Distribution", "ConsumerGroup", "ConsumerAsset"];
+    public static readonly string[] Kinds = ["Site", "Building", "Folder", "Area", "Distribution", "ConsumerGroup", "ConsumerAsset"];
     public static void Map(RouteGroupBuilder api)
     {
         var group = api.MapGroup("/technical/{customerId:guid}").RequireAuthorization();
@@ -62,6 +62,8 @@ public static class TechnicalEndpoints
             }
             input.DeletedAt = null; input.Id = Guid.NewGuid(); input.CustomerId = customerId; input.Version = 1;
             input.CreatedAt = input.UpdatedAt = DateTimeOffset.UtcNow;
+            if (input.Kind=="Folder" && string.IsNullOrWhiteSpace(input.Number))
+                input.Number = "ORD-" + input.Id.ToString("N")[..10].ToUpperInvariant();
             await ValidateNode(input, db);
             db.Nodes.Add(input); Security.Audit(db, c, "Kataster.Angelegt", input.Id.ToString(), customerId, JsonSerializer.Serialize(input));
             await db.SaveChangesAsync(); return Results.Created($"/api/technical/{customerId}/nodes/{input.Id}", View(input));
@@ -123,7 +125,7 @@ public static class TechnicalEndpoints
         {
             var parent = await db.Nodes.SingleOrDefaultAsync(x => x.Id == n.ParentId && x.CustomerId == n.CustomerId);
             Require(parent != null && (!n.IsActive || parent.IsActive), "Übergeordneter Eintrag fehlt oder ist deaktiviert.");
-            Require(n.Kind == "Building" ? parent!.Kind == "Site" : parent!.Kind is not ("Site" or "ConsumerAsset"), "Gebäude gehören zu einem Standort; technische Anlagen und Verbraucher zu einem Gebäude oder Unterbereich.");
+            Require(n.Kind == "Building" ? parent!.Kind == "Site" : n.Kind == "Folder" ? parent!.Kind != "ConsumerAsset" : parent!.Kind is not ("Site" or "ConsumerAsset"), "Gebäude gehören zu einem Standort; technische Anlagen und Verbraucher zu einem Gebäude oder Unterbereich.");
             var nodes = await db.Nodes.Where(x => x.CustomerId == n.CustomerId).ToListAsync(); SiteOf(n, nodes);
         }
         if (n.MeasuringPointId.HasValue) Require(await db.Points.AnyAsync(x => x.Id == n.MeasuringPointId && x.CustomerId == n.CustomerId), "Die Messstelle gehört nicht zu diesem Kunden.");

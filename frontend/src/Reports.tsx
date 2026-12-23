@@ -180,7 +180,7 @@ export function Reports({
           title="Berichtsvorlage löschen"
           path={`/reports/${customerId}/${remove.id}`}
           version={remove.version}
-          description={`Die Vorlage „${remove.name}“ löschen und protokollieren.`}
+          description={`Die Vorlage „${remove.name}“ löschen? Bereits archivierte Berichte bleiben erhalten.`}
           onClose={() => setRemove(null)}
           onDeleted={async () => {
             setRemove(null);

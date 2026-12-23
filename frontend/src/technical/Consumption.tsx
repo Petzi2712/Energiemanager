@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { charts, type Chart } from "../Monthly";
+import { MeterPlot, channels, titles } from "./MeterPlot";
+import { exportMeterChart, type Format } from "./meterExport";
+import "./meter-dashboard.css";
+
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
-import { Badge, ErrorBox, Field } from "../ui";
-import { localInput, num } from "./types";
+import { ErrorBox, Field } from "../ui";
+import { localInput, num, type PointView } from "./types";
 
 type Bucket = {
   from: string;
@@ -14,7 +19,12 @@ type Bucket = {
   coverage: number;
   status: string;
 };
-type Series = {
+export type Series = {
+  number: string;
+  name: string;
+  dataId: string;
+  register: string;
+  bucket: keyof typeof options;
   from: string;
   to: string;
   unit: string;
@@ -36,94 +46,257 @@ type Series = {
   }[];
 };
 const options = {
+  Hour: "Stunden",
   Day: "Tage",
   Week: "Wochen",
   Month: "Monate",
   Year: "Jahre",
   Total: "Gesamtzeitraum",
 };
-const last30 = () => {
-  const end = new Date();
-  const beginning = new Date(end.getTime() - 30 * 86400000);
-  return { from: localInput(beginning), to: localInput(end) };
+export type Scale = {
+  from: string;
+  to: string;
+  bucket: keyof typeof options;
+  register: "main" | "feed";
+  chart: Chart;
+  maximum: string;
+  channels: number[];
 };
+export type MeterFocus = { view: PointView; settings: Scale };
 
+function period(to: Date, days: number) {
+  const from = new Date(to);
+  if (days === 1) from.setTime(to.getTime() - 86400000);
+  else from.setDate(from.getDate() - days);
+  return { from: localInput(from), to: localInput(to) };
+}
+const tiles: Chart[] = ["vertical", "line", "heat", "donut"];
+const formats: Record<Format, string> = {
+  jpeg: "JPEG",
+  pdf: "PDF",
+  xlsx: "Excel",
+};
 export function Consumption({
-  pointId,
-  version,
+  view,
+  initial,
+  onAnalyse,
+  onManage,
+  onBack,
+  onAll,
 }: {
-  pointId: string;
-  version: number;
+  view: PointView;
+  initial?: Scale;
+  onManage?: () => void;
+  onAnalyse?: (focus: MeterFocus) => void;
+  onBack?: (focus: MeterFocus) => void;
+  onAll?: () => void;
 }) {
-  const [range, setRange] = useState(last30),
-    [applied, setApplied] = useState(range),
-    [bucket, setBucket] = useState("Day");
-  const [configOpen, setConfigOpen] = useState(false);
-  const [validation, setValidation] = useState<unknown>();
+  const { point, latestReading } = view;
+  const detail = !!onBack;
+  const [scale, apply] = useState<Scale>(
+    () =>
+      initial ?? {
+        ...period(latestReading ? new Date(latestReading.at) : new Date(), 30),
+        bucket: "Day",
+        register: "main",
+        chart: "vertical",
+        maximum: "",
+        channels: [0, 1],
+      },
+  );
+  const [draft, setDraft] = useState(scale);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const plot = useRef<HTMLDivElement>(null);
+  const params = new URLSearchParams({
+    from: new Date(scale.from).toISOString(),
+    to: new Date(scale.to).toISOString(),
+    bucket: scale.bucket,
+    register: scale.register,
+  });
   const q = useQuery({
-    queryKey: ["consumption", pointId, version, applied, bucket],
-    queryFn: () =>
-      api<Series>(
-        `/meters/${pointId}/series?from=${encodeURIComponent(new Date(applied.from).toISOString())}&to=${encodeURIComponent(new Date(applied.to).toISOString())}&bucket=${bucket}`,
-      ),
+    queryKey: ["consumption", point.id, point.version, params.toString()],
+    queryFn: () => api<Series>("/meters/" + point.id + "/series?" + params),
+    retry: false,
   });
   const data = q.data;
+  const formatter = new Intl.DateTimeFormat("de-DE", {
+    timeZone: data?.timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const register =
+    scale.register === "feed"
+      ? "Einspeisung 2.8.0"
+      : view.installation?.bidirectional
+        ? "Bezug 1.8.0"
+        : point.direction === "Export"
+          ? "Einspeisung"
+          : "Hauptzählwerk";
+  const range =
+    formatter.format(new Date(scale.from)) +
+    " – " +
+    formatter.format(new Date(scale.to)) +
+    " · " +
+    options[scale.bucket] +
+    " · " +
+    register +
+    (data ? " · " + data.timeZone : "");
+  const coverage = data ? Math.floor(data.coverage * 1000) / 10 : 0;
+  const estimated = data?.buckets.some((b) => b.status === "Zeitanteilig");
+  const status = data
+    ? [
+        data.status,
+        estimated && data.status !== "Zeitanteilig"
+          ? "zeitanteilige Werte"
+          : "",
+        num(coverage) + " % abgedeckt",
+        data.coverage < 1 ? "nur verfügbare Mengen" : "",
+        detail && scale.chart === "heat" ? "Spalten von oben nach unten" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  async function save(format: Format) {
+    const svg = plot.current?.querySelector("svg.meter-plot");
+    if (!data || !(svg instanceof SVGSVGElement)) return;
+    setError(undefined);
+    setBusy(true);
+    try {
+      await exportMeterChart(svg, data, point.id, scale, range, status, format);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function commit(next: Scale) {
+    setError(undefined);
+    apply(next);
+    setDraft(next);
+    setOpen(false);
+  }
+  const round = detail && ["pie", "donut"].includes(draft.chart);
   return (
-    <section className="panel consumption-panel">
-      <div className="section-heading">
-        <div>
-          <h2>Verbrauch und Unterzählerbilanz</h2>
-          <p className="subtle">
-            Vorgabe: letzte 30 Tage · Zeitauflösung frei wählbar
-          </p>
+    <section
+      className={
+        "panel consumption-panel " + (detail ? "meter-analysis" : "meter-board")
+      }
+    >
+      {detail && (
+        <div className="toolbar-actions meter-return">
+          <button onClick={() => onBack({ view, settings: scale })}>
+            ← Zum Zähler
+          </button>
+          <button onClick={onAll}>Alle Auswertungen</button>
         </div>
-        <button
-          onClick={() => {
-            const r = last30();
-            setRange(r);
-            setApplied(r);
-            setValidation(undefined);
-          }}
-        >
-          Letzte 30 Tage
-        </button>
+      )}
+      <div className="plot-heading">
+        <div className="plot-title">
+          <h2>{point.name}</h2>
+          <span className="subtle"> · {point.number}</span>
+        </div>
+        <div className="toolbar-actions">
+          {onManage && <button onClick={onManage}>Gerät und Ablesung ↓</button>}
+          {view.installation?.bidirectional && (
+            <select
+              aria-label="Zählwerk"
+              value={scale.register}
+              onChange={(e) =>
+                commit({
+                  ...scale,
+                  register: e.target.value as Scale["register"],
+                })
+              }
+            >
+              <option value="main">Bezug 1.8.0</option>
+              <option value="feed">Einspeisung 2.8.0</option>
+            </select>
+          )}
+          {detail &&
+            (Object.keys(formats) as Format[]).map((f) => (
+              <button
+                key={f}
+                onClick={() => save(f)}
+                disabled={
+                  busy ||
+                  q.isFetching ||
+                  !data ||
+                  !!q.error ||
+                  data.availableConsumption == null
+                }
+                title={
+                  "Angezeigtes Diagramm als " + formats[f] + " herunterladen"
+                }
+              >
+                {formats[f]}
+              </button>
+            ))}
+        </div>
       </div>
       <details
         className="consumption-config"
-        open={configOpen}
-        onToggle={(event) => setConfigOpen(event.currentTarget.open)}
+        open={open}
+        onToggle={(e) => setOpen(e.currentTarget.open)}
       >
         <summary>
-          <span>Zeitraum und Darstellung anpassen</span>
-          <small>
-            {new Date(applied.from).toLocaleString("de-DE")} –{" "}
-            {new Date(applied.to).toLocaleString("de-DE")} ·{" "}
-            {options[bucket as keyof typeof options]}
-          </small>
+          Zeitraum und Skalierung <small>{range}</small>
         </summary>
         <form
-          autoComplete="off"
           onSubmit={(e) => {
             e.preventDefault();
-            if (range.from >= range.to) {
-              setValidation("Der Beginn muss vor dem Ende liegen.");
-              return;
-            }
-            setValidation(undefined);
-            setApplied({ ...range });
-            setConfigOpen(false);
+            if (new Date(draft.from) >= new Date(draft.to))
+              return setError("Der Beginn muss vor dem Ende liegen.");
+            if (draft.maximum !== "" && Number(draft.maximum) <= 0)
+              return setError("Das Maximum muss positiv sein.");
+            commit({ ...draft, maximum: round ? "" : draft.maximum });
           }}
         >
+          <div className="toolbar-actions meter-presets">
+            {[1, 7, 30, 365].map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    ...period(new Date(), days),
+                    bucket:
+                      days === 1 ? "Hour" : days === 365 ? "Month" : "Day",
+                  })
+                }
+              >
+                {days === 1 ? "Letzte 24 Stunden" : "Letzte " + days + " Tage"}
+              </button>
+            ))}
+            {latestReading && (
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    ...period(new Date(latestReading.at), 30),
+                    bucket: "Day",
+                  })
+                }
+              >
+                30 Tage bis zur letzten Ablesung
+              </button>
+            )}
+          </div>
           <div className="form-grid">
             <Field label="Beginn (Browser-Ortszeit)">
               <input
                 required
                 type="datetime-local"
                 step="1"
-                name="balanceFrom"
-                autoComplete="off"
-                value={range.from}
-                onChange={(e) => setRange({ ...range, from: e.target.value })}
+                value={draft.from}
+                onChange={(e) => setDraft({ ...draft, from: e.target.value })}
               />
             </Field>
             <Field label="Ende (Browser-Ortszeit)">
@@ -131,72 +304,207 @@ export function Consumption({
                 required
                 type="datetime-local"
                 step="1"
-                name="balanceTo"
-                autoComplete="off"
-                value={range.to}
-                onChange={(e) => setRange({ ...range, to: e.target.value })}
+                value={draft.to}
+                onChange={(e) => setDraft({ ...draft, to: e.target.value })}
               />
             </Field>
             <Field label="Balken gruppieren nach">
               <select
-                value={bucket}
-                onChange={(e) => setBucket(e.target.value)}
+                value={draft.bucket}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    bucket: e.target.value as Scale["bucket"],
+                  })
+                }
               >
-                {Object.entries(options).map(([key, label]) => (
-                  <option key={key} value={key}>
+                {Object.entries(options).map(([v, label]) => (
+                  <option key={v} value={v}>
                     {label}
                   </option>
                 ))}
               </select>
             </Field>
+            {detail && (
+              <Field label="Diagrammart">
+                <select
+                  value={draft.chart}
+                  onChange={(e) =>
+                    setDraft({ ...draft, chart: e.target.value as Chart })
+                  }
+                >
+                  {Object.entries(charts).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {!round && (
+              <Field
+                label={"Skalenmaximum (" + point.unit + ")"}
+                help="Größere Messwerte erweitern die Skala automatisch."
+              >
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  max="1e20"
+                  value={draft.maximum}
+                  placeholder="Automatisch"
+                  onChange={(e) =>
+                    setDraft({ ...draft, maximum: e.target.value })
+                  }
+                />
+              </Field>
+            )}
           </div>
-          <button disabled={q.isFetching}>Zeitraum übernehmen</button>
+          {!!data?.children.length &&
+            !round &&
+            (!detail || draft.chart !== "heat") && (
+              <div className="meter-channels">
+                {channels.map((name, i) => (
+                  <label className="checkbox" key={name}>
+                    <input
+                      type="checkbox"
+                      checked={draft.channels.includes(i)}
+                      disabled={
+                        draft.channels.length === 1 && draft.channels[0] === i
+                      }
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          channels: e.target.checked
+                            ? [...draft.channels, i].sort()
+                            : draft.channels.filter((k) => k !== i),
+                        })
+                      }
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            )}
+          <button className="primary" disabled={q.isFetching}>
+            Zeitraum übernehmen
+          </button>
         </form>
       </details>
-      <ErrorBox error={validation || q.error} />
-      {q.isLoading && <p role="status">Verbrauch wird berechnet …</p>}
+      <ErrorBox error={error || q.error} />
+      {!!(q.error || error) && (
+        <button
+          onClick={() => {
+            setError(undefined);
+            void q.refetch();
+          }}
+        >
+          Neu laden
+        </button>
+      )}
+      {q.isLoading && <p role="status">Messwerte werden berechnet …</p>}
       {data && (
-        <div className="balance-result">
-          <Badge active={data.status === "Gemessen"}>{data.status}</Badge>
+        <>
+          {!detail && (
+            <dl className="meter-kpis">
+              <div>
+                <dt>
+                  {data.consumption == null ? "Erfasste Teilmenge" : register}
+                </dt>
+                <dd>
+                  {num(data.consumption ?? data.availableConsumption)}{" "}
+                  {data.unit}
+                </dd>
+              </div>
+              <div>
+                <dt>Zeitliche Abdeckung</dt>
+                <dd>{num(coverage)} %</dd>
+              </div>
+              {!data.children.length && latestReading && (
+                <div>
+                  <dt>Letzter Zählerstand</dt>
+                  <dd>
+                    {num(
+                      scale.register === "feed"
+                        ? latestReading.exportValue
+                        : latestReading.value,
+                    )}{" "}
+                    {point.unit}
+                  </dd>
+                </div>
+              )}
+              {!!data.children.length && (
+                <>
+                  <div>
+                    <dt>Direkte Unterzähler</dt>
+                    <dd>
+                      {num(data.submeterTotal)} {data.unit}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Nicht zugeordnet</dt>
+                    <dd>
+                      {num(data.unassignedConsumption)} {data.unit}
+                    </dd>
+                  </div>
+                </>
+              )}
+            </dl>
+          )}
+          <div ref={plot} className="meter-plots">
+            {(detail ? [scale.chart] : tiles).map((chart) => (
+              <article className="meter-card" key={chart} data-chart={chart}>
+                <div className="plot-heading">
+                  <div>
+                    <h3>
+                      {detail ? charts[chart] : titles[chart]} · {data.unit}
+                    </h3>
+                    <small>
+                      {chart === "heat"
+                        ? "Hauptzähler · spaltenweise von oben nach unten"
+                        : chart === "donut" || chart === "pie"
+                          ? "Hauptzähler · Anteil an der erfassten Menge"
+                          : options[scale.bucket] + " · " + register}
+                    </small>
+                  </div>
+                  {onAnalyse && (
+                    <button
+                      title={titles[chart] + " in Auswertungen öffnen"}
+                      aria-label={titles[chart] + " in Auswertungen öffnen"}
+                      onClick={() =>
+                        onAnalyse({ view, settings: { ...scale, chart } })
+                      }
+                    >
+                      <svg
+                        width="19"
+                        height="19"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M10 4H4v16h16v-6M13 3h8v8M21 3 10 14" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+                <div
+                  className={
+                    chart === "vertical" ? "chart-responsive" : "tile-plot"
+                  }
+                >
+                  <MeterPlot data={data} scale={scale} chart={chart} />
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className="meter-status">{status}</p>
           {data.warning && <p className="notice">{data.warning}</p>}
-          <dl className="detail-grid">
-            <div>
-              <dt>
-                {data.consumption == null
-                  ? "Erfasster Teilverbrauch"
-                  : "Hauptzählerverbrauch"}
-              </dt>
-              <dd>
-                {num(data.consumption ?? data.availableConsumption)} {data.unit}
-                <small>
-                  {Math.round(data.coverage * 100)} % des Zeitraums durch
-                  Ablesungen abgedeckt
-                </small>
-              </dd>
-            </div>
-            <div>
-              <dt>Summe direkter Unterzähler</dt>
-              <dd>
-                {num(data.submeterTotal)} {data.unit}
-              </dd>
-            </div>
-            <div>
-              <dt>Nicht zugeordneter Verbrauch</dt>
-              <dd>
-                {num(data.unassignedConsumption)} {data.unit}
-              </dd>
-            </div>
-          </dl>
-          <ConsumptionChart data={data} bucket={bucket} />
-          <p className="subtle">
-            {data.method} Kalendergrenzen in {data.timeZone}. Fehlende Werte
-            sind keine Nullverbräuche.
-          </p>
           {data.coverage < 1 && (
-            <p className="notice">
-              Für Teile des gewählten Zeitraums fehlen Ablesungen. Ergänzen Sie
-              passende Anfangs- und Endstände oder wählen Sie einen Zeitraum mit
-              vorhandenen Messwerten.
+            <p className="subtle">
+              Für Teile des Zeitraums fehlen Ablesungen. Lücken bleiben leer.
+              Teilmengen sind in der Wertetabelle gekennzeichnet.
             </p>
           )}
           <details className="chart-values">
@@ -206,7 +514,7 @@ export function Consumption({
                 <thead>
                   <tr>
                     <th>Zeitraum</th>
-                    <th>Verbrauch ({data.unit})</th>
+                    <th>Menge ({data.unit})</th>
                     <th>Unterzähler ({data.unit})</th>
                     <th>Rest ({data.unit})</th>
                     <th>Datenbasis</th>
@@ -228,7 +536,7 @@ export function Consumption({
                       <td>{num(b.submeterTotal)}</td>
                       <td>{num(b.unassignedConsumption)}</td>
                       <td>
-                        {b.status} · {Math.round(b.coverage * 100)} %
+                        {b.status} · {num(Math.floor(b.coverage * 1000) / 10)} %
                       </td>
                     </tr>
                   ))}
@@ -237,192 +545,20 @@ export function Consumption({
             </div>
             {data.children.map((c) => (
               <p key={c.pointId}>
-                {c.name}: {num(c.consumption)} {c.unit}
+                {c.name} · {num(c.consumption)} {c.unit}
               </p>
             ))}
           </details>
-        </div>
+          <details className="chart-values">
+            <summary>Wie werden die Werte berechnet?</summary>
+            <p className="subtle">
+              {data.method} Kalendergrenzen in {data.timeZone}. Die Heatmap
+              zeigt aufeinanderfolgende Zeitabschnitte. Kreisdiagramme fassen
+              diese für die Lesbarkeit in bis zu sechs Gruppen zusammen.
+            </p>
+          </details>
+        </>
       )}
     </section>
-  );
-}
-
-function ConsumptionChart({ data, bucket }: { data: Series; bucket: string }) {
-  const container = useRef<HTMLDivElement>(null);
-  const [chartWidth, setChartWidth] = useState(680);
-  useEffect(() => {
-    const node = container.current;
-    if (!node) return;
-    const observer = new ResizeObserver((entries) =>
-      setChartWidth(Math.max(240, Math.floor(entries[0].contentRect.width))),
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  const [visible, setVisible] = useState([true, true, false]);
-  const legends = ["Hauptzähler", "Direkte Unterzähler", "Nicht zugeordnet"];
-  const colors = ["#bd650e", "#267f91", "#7c6aaf"];
-  const values = (b: Bucket) => [
-    b.consumption ?? b.availableConsumption,
-    b.submeterTotal,
-    b.unassignedConsumption,
-  ];
-  const all = data.buckets.flatMap(
-    (b) => values(b).filter((v, i) => visible[i] && v != null) as number[],
-  );
-  const min = Math.min(0, ...all),
-    max = Math.max(0, ...all),
-    span = max - min || 1;
-  const width = chartWidth,
-    height = 300,
-    top = 28,
-    bottom = 235;
-  const y = (v: number) => bottom - ((v - min) / span) * (bottom - top),
-    step = (width - 90) / Math.max(1, data.buckets.length);
-  const drawnSeries = visible.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
-  const barWidth = (step * 0.8) / Math.max(1, drawnSeries.length);
-  const tickCount = Math.min(
-    data.buckets.length,
-    Math.max(2, Math.floor((width - 80) / 75)),
-  );
-  const tickIndices = new Set(
-    Array.from({ length: tickCount }, (_, i) =>
-      tickCount <= 1
-        ? 0
-        : Math.round((i * (data.buckets.length - 1)) / (tickCount - 1)),
-    ),
-  );
-  const label = (iso: string) =>
-    new Date(iso).toLocaleDateString("de-DE", {
-      timeZone: data.timeZone,
-      ...(bucket === "Year"
-        ? { year: "numeric" }
-        : bucket === "Month"
-          ? { month: "short", year: "2-digit" }
-          : { day: "2-digit", month: "2-digit" }),
-    });
-  return (
-    <figure className="consumption-chart">
-      <figcaption>Verbrauch im gewählten Zeitraum ({data.unit})</figcaption>
-      <div className="chart-legend">
-        {legends.map((l, i) => (
-          <label key={l}>
-            <input
-              type="checkbox"
-              checked={visible[i]}
-              onChange={(e) =>
-                setVisible(
-                  visible.map((v, j) => (j === i ? e.target.checked : v)),
-                )
-              }
-            />
-            <span style={{ background: colors[i] }} />
-            {l}
-          </label>
-        ))}
-      </div>
-      {!all.length && (
-        <p className="empty">
-          Für diesen Zeitraum liegen keine berechenbaren Verbrauchswerte vor.
-        </p>
-      )}
-      <div
-        className="chart-responsive"
-        ref={container}
-        aria-label="Verbrauchsdiagramm, vollständig in der verfügbaren Breite"
-      >
-        <svg
-          role="img"
-          aria-label={`Balkendiagramm des Verbrauchs in ${data.unit}, ${data.buckets.length} Zeitabschnitte`}
-          width="100%"
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-        >
-          <title>Verbrauch und Unterzählerbilanz</title>
-          <desc>
-            Zeitanteilige Werte und Messlücken sind je Balken beschriftet. Die
-            vollständigen Werte stehen in der Tabelle unter dem Diagramm.
-          </desc>
-          {[min, min + span / 2, min + span].map((v, i) => (
-            <g key={i}>
-              <line
-                x1="65"
-                y1={y(v)}
-                x2={width - 15}
-                y2={y(v)}
-                className="chart-grid"
-              />
-              <text x="59" y={y(v) + 4} textAnchor="end">
-                {new Intl.NumberFormat("de-DE", {
-                  maximumFractionDigits: 1,
-                  notation: Math.abs(v) >= 100000 ? "compact" : "standard",
-                }).format(v)}
-              </text>
-            </g>
-          ))}
-          <line
-            x1="65"
-            y1={y(0)}
-            x2={width - 15}
-            y2={y(0)}
-            className="chart-zero"
-          />
-          {data.buckets.map((b, i) => (
-            <g key={b.from}>
-              {values(b).map((value, j) =>
-                visible[j] && value != null ? (
-                  <rect
-                    key={j}
-                    tabIndex={0}
-                    x={
-                      65 +
-                      i * step +
-                      step * 0.1 +
-                      drawnSeries.indexOf(j) * barWidth
-                    }
-                    y={Math.min(y(0), y(value))}
-                    width={barWidth * 0.85}
-                    height={Math.max(1, Math.abs(y(value) - y(0)))}
-                    fill={colors[j]}
-                    opacity={j === 0 && b.coverage < 1 ? 0.55 : 1}
-                    aria-label={`${label(b.from)}, ${legends[j]}: ${num(value)} ${data.unit}, ${b.status}`}
-                  >
-                    <title>{`${new Date(b.from).toLocaleString("de-DE", { timeZone: data.timeZone })} bis ${new Date(b.to).toLocaleString("de-DE", { timeZone: data.timeZone })}\n${legends[j]}: ${num(value)} ${data.unit}\n${b.status}, ${Math.round(b.coverage * 100)} % Abdeckung`}</title>
-                  </rect>
-                ) : null,
-              )}
-              {b.availableConsumption == null && tickIndices.has(i) && (
-                <text
-                  x={65 + (i + 0.5) * step}
-                  y={y(0) - 7}
-                  textAnchor="middle"
-                >
-                  –
-                </text>
-              )}
-              {tickIndices.has(i) && (
-                <text x={65 + (i + 0.5) * step} y="256" textAnchor="middle">
-                  {label(b.from)}
-                </text>
-              )}
-              {tickIndices.has(i) && (
-                <text x={65 + (i + 0.5) * step} y="275" textAnchor="middle">
-                  {b.status === "Unvollständig"
-                    ? "Lücke"
-                    : b.status === "Zeitanteilig"
-                      ? "anteilig"
-                      : ""}
-                </text>
-              )}
-            </g>
-          ))}
-        </svg>
-      </div>
-      <p className="subtle chart-fit-note">
-        Alle {data.buckets.length} Zeitabschnitte werden dargestellt.
-        Datumsbeschriftungen passen sich der Breite an; Einzelwerte stehen in
-        der aufklappbaren Tabelle.
-      </p>
-    </figure>
   );
 }

@@ -133,7 +133,7 @@ public static class IntakeEndpoints
             i.ReleasedCheck = review.Check; i.Status = "Für Pilot freigegeben";
             if (customer.Access == "Nur Aufnahme") { customer.Access = "Pilot freigegeben"; customer.Version++; }
             var date = DateOnly.FromDateTime(i.Saved.UtcDateTime);
-            if (i.ReportId == null) db.ReportDefinitions.Add(new ReportDefinition { Id = i.DefinitionId, CustomerId = id, Name = "Standortaufnahme", From = date, To = date, Excel = false, DeletedAt = i.Saved });
+            if (!await db.ReportDefinitions.IgnoreQueryFilters().AnyAsync(d=>d.Id==i.DefinitionId)) db.ReportDefinitions.Add(new ReportDefinition { Id = i.DefinitionId, CustomerId = id, Name = "Standortaufnahme", From = date, To = date, Excel = false, DeletedAt = i.Saved });
             var report = new GeneratedReport
             {
                 DefinitionId = i.DefinitionId,

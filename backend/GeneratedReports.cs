@@ -44,7 +44,7 @@ public static class GeneratedReports
     static object View(GeneratedReport r) => new { r.Id, r.DefinitionId, r.Sequence, r.Name, r.Status, r.CreatedAt, r.CreatedBy, r.ReleasedFrom, r.SnapshotHash, pdf = r.Pdf != null, excel = r.Excel != null, pdfHash = r.Pdf == null ? null : Hash(r.Pdf), excelHash = r.Excel == null ? null : Hash(r.Excel) };
     static async Task<GeneratedReport> Accessible(AppDbContext db, HttpContext c, Guid customerId, Guid id)
     {
-        var sites = await Sites(db, c, customerId); var r = await db.GeneratedReports.SingleOrDefaultAsync(x => x.Id == id && x.CustomerId == customerId);
+        var sites = await Sites(db, c, customerId); var r = await db.GeneratedReports.SingleOrDefaultAsync(x => x.Id == id && x.CustomerId == customerId && x.Status != "Gelöscht");
         Require(r != null && r.RequiredSites.All(sites.Contains), "Bericht nicht gefunden oder Standortfreigabe fehlt.", 404); return r!;
     }
     static void Render(GeneratedReport report, ReportSnapshot snapshot, GeneratedReport? source=null)
@@ -62,8 +62,29 @@ public static class GeneratedReports
         g.MapGet("/", async (Guid customerId, AppDbContext db, HttpContext c) =>
         {
             var sites = await Sites(db, c, customerId);
-            var rows = await db.GeneratedReports.AsNoTracking().Where(x => x.CustomerId == customerId).OrderByDescending(x => x.CreatedAt).Select(x => new { x.Id, x.DefinitionId, x.Sequence, x.Name, x.Status, x.CreatedAt, x.CreatedBy, x.ReleasedFrom, x.SnapshotHash, x.RequiredSites, pdf = x.Pdf != null, excel = x.Excel != null }).ToListAsync();
+            var rows = await db.GeneratedReports.AsNoTracking().Where(x => x.CustomerId == customerId && x.Status != "Gelöscht").OrderByDescending(x => x.CreatedAt).Select(x => new { x.Id, x.DefinitionId, x.Sequence, x.Name, x.Status, x.CreatedAt, x.CreatedBy, x.ReleasedFrom, x.SnapshotHash, x.RequiredSites, hasRelease = db.GeneratedReports.Any(r => r.ReleasedFrom == x.Id), pdf = x.Pdf != null, excel = x.Excel != null }).ToListAsync();
             return Results.Ok(rows.Where(x => x.RequiredSites.All(sites.Contains)));
+        });
+        g.MapDelete("/{id:guid}", async (Guid customerId, Guid id, [Microsoft.AspNetCore.Mvc.FromBody] DeleteInput input, AppDbContext db, HttpContext c) =>
+        {
+            Admin(c);
+            var reason = (input.Reason ?? "").Trim();
+            Require(reason.Length is >= 5 and <= 1000, "Löschgrund mit 5 bis 1.000 Zeichen angeben.");
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var r = await Accessible(db,c,customerId,id);
+            Require(input.Version == r.Sequence, "Berichtsversion prüfen.",409);
+            Security.Audit(db,c,"Bericht.Gelöscht",id.ToString(),customerId,
+                JsonSerializer.Serialize(new { reason, r.DefinitionId, r.Sequence, r.Status, r.SnapshotHash }));
+            // Keep the sequence and release link reserved, but erase the archived payload.
+            r.Status = "Gelöscht";
+            r.Pdf = r.Excel = null;
+            r.SnapshotJson = r.Name = r.CreatedBy = r.SnapshotHash = "";
+            r.RequiredSites = [];
+            var intake = await db.Intakes.SingleOrDefaultAsync(i=>i.CustomerId==customerId && i.ReportId==id);
+            if (intake != null) { intake.ReportId=null; intake.Version++; }
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Results.NoContent();
         });
         g.MapPost("/{definitionId:guid}", async (Guid customerId, Guid definitionId, GenerateInput input, AppDbContext db, HttpContext c) =>
         {

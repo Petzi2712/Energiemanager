@@ -17,6 +17,7 @@ export function NodeForm({
   customerId,
   node,
   parent,
+  folder,
   tree,
   onClose,
   onSaved,
@@ -24,6 +25,7 @@ export function NodeForm({
   customerId: string;
   node?: Node;
   parent?: Node;
+  folder?: boolean;
   tree: Tree;
   onClose: () => void;
   onSaved: (id: string) => Promise<void>;
@@ -34,11 +36,13 @@ export function NodeForm({
     ...(!node
       ? {
           parentId: parent?.id || null,
-          kind: parent
-            ? parent.kind === "Site"
-              ? "Building"
-              : "Area"
-            : "Site",
+          kind: folder
+            ? "Folder"
+            : parent
+              ? parent.kind === "Site"
+                ? "Building"
+                : "Area"
+              : "Site",
         }
       : {}),
   });
@@ -117,90 +121,144 @@ export function NodeForm({
           }
         }}
       >
-        <div className="form-grid">
-          <Field label="Strukturtyp">
-            <select
-              disabled={!!node || !parent || parent.kind === "Site"}
-              value={form.kind}
-              onChange={(e) => setForm({ ...form, kind: e.target.value })}
-            >
-              {Object.entries(kinds)
-                .filter(([k]) =>
-                  node
-                    ? k === node.kind
-                    : !parent
-                      ? k === "Site"
-                      : parent.kind === "Site"
-                        ? k === "Building"
-                        : !["Site", "Building"].includes(k),
-                )
-                .map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-            </select>
-          </Field>
-          {text("number", "ID *", true)}
-          {text("name", "Bezeichnung *", true)}
-          {text("usage", "Nutzung / Standorttyp")}
-          {form.kind === "Site" && (
-            <>
-              {text("address", "Adresse")}
-              {text("contact", "Ansprechpartner")}
-              {text("timeZone", "Standortzeitzone (IANA)")}
-              {text("workingDays", "Arbeitstage")}
-              {text("shiftModel", "Schichtmodell")}
-              {text("productionHours", "Produktionszeiten")}
-              {text("energySources", "Energieträger")}
-              {text("supplySystems", "Versorgungssysteme")}
-            </>
-          )}
-          {["Site", "Building"].includes(form.kind) && (
-            <>
-              {numeric("usableArea", "Nutzfläche (m²)", true)}
-              {numeric("heatedArea", "Beheizte Fläche (m²)", true)}
-              {numeric("year", "Baujahr", true, 2200)}
-              {text("heating", "Heizungsart")}
-              {text("cooling", "Kühlungsart")}
-              {text("lighting", "Beleuchtungstechnik")}
-            </>
-          )}
-          {text("operatingHours", "Betriebs-/Nutzungszeiten")}
-          {form.kind === "ConsumerAsset" && (
-            <>
-              <Field label="Hardwarekategorie">
-                <input
-                  list="hardware-types"
-                  maxLength={1000}
-                  value={form.assetType}
-                  onChange={(e) =>
-                    setForm({ ...form, assetType: e.target.value })
-                  }
-                />
-              </Field>
-              <datalist id="hardware-types">
-                {[
-                  "Beleuchtung",
-                  "Maschinen",
-                  "Anlagentechnik",
-                  "Wärmeanlagen",
-                  "Lüftung / Klima",
-                  "Kälteanlagen",
-                  "Druckluft",
-                  "EDV-Technik",
-                  "Serverraum",
-                  "BHKW",
-                  "Photovoltaik",
-                  "Windanlage",
-                  "Batteriespeicher",
-                  "Sonstige Verbraucher",
-                  "Sonstige Erzeugungsanlagen",
-                ].map((v) => (
-                  <option key={v} value={v} />
-                ))}
-              </datalist>
-              <Field label="Energierolle">
+        {form.kind === "Folder" ? (
+          text("name", "Ordnername *", true)
+        ) : (
+          <div className="form-grid">
+            <Field label="Strukturtyp">
+              <select
+                disabled={!!node || !parent || parent.kind === "Site"}
+                value={form.kind}
+                onChange={(e) => setForm({ ...form, kind: e.target.value })}
+              >
+                {Object.entries(kinds)
+                  .filter(([k]) =>
+                    node
+                      ? k === node.kind
+                      : !parent
+                        ? k === "Site"
+                        : parent.kind === "Site"
+                          ? k === "Building"
+                          : !["Site", "Building", "Folder"].includes(k),
+                  )
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            {text("number", "ID *", true)}
+            {text("name", "Bezeichnung *", true)}
+            {text("usage", "Nutzung / Standorttyp")}
+            {form.kind === "Site" && (
+              <>
+                {text("address", "Adresse")}
+                {text("contact", "Ansprechpartner")}
+                {text("timeZone", "Standortzeitzone (IANA)")}
+                {text("workingDays", "Arbeitstage")}
+                {text("shiftModel", "Schichtmodell")}
+                {text("productionHours", "Produktionszeiten")}
+                {text("energySources", "Energieträger")}
+                {text("supplySystems", "Versorgungssysteme")}
+              </>
+            )}
+            {["Site", "Building"].includes(form.kind) && (
+              <>
+                {numeric("usableArea", "Nutzfläche (m²)", true)}
+                {numeric("heatedArea", "Beheizte Fläche (m²)", true)}
+                {numeric("year", "Baujahr", true, 2200)}
+                {text("heating", "Heizungsart")}
+                {text("cooling", "Kühlungsart")}
+                {text("lighting", "Beleuchtungstechnik")}
+              </>
+            )}
+            {text("operatingHours", "Betriebs-/Nutzungszeiten")}
+            {form.kind === "ConsumerAsset" && (
+              <>
+                <Field label="Hardwarekategorie">
+                  <input
+                    list="hardware-types"
+                    maxLength={1000}
+                    value={form.assetType}
+                    onChange={(e) =>
+                      setForm({ ...form, assetType: e.target.value })
+                    }
+                  />
+                </Field>
+                <datalist id="hardware-types">
+                  {[
+                    "Beleuchtung",
+                    "Maschinen",
+                    "Anlagentechnik",
+                    "Wärmeanlagen",
+                    "Lüftung / Klima",
+                    "Kälteanlagen",
+                    "Druckluft",
+                    "EDV-Technik",
+                    "Serverraum",
+                    "BHKW",
+                    "Photovoltaik",
+                    "Windanlage",
+                    "Batteriespeicher",
+                    "Sonstige Verbraucher",
+                    "Sonstige Erzeugungsanlagen",
+                  ].map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
+                <Field label="Energierolle">
+                  <select
+                    value={form.assetRole}
+                    onChange={(e) =>
+                      setForm({ ...form, assetRole: e.target.value })
+                    }
+                  >
+                    <option value="Consumption">Verbraucher</option>
+                    <option value="Generation">Erzeuger</option>
+                    <option value="Both">Verbraucher und Erzeuger</option>
+                  </select>
+                </Field>
+                {text("energySources", "Energieträger / Energieformen")}
+                {text("manufacturer", "Hersteller")}
+                {text("model", "Modell")}
+                {numeric("year", "Baujahr", true, 2200)}
+                {numeric("quantity", "Anzahl", false, 1000000)}
+                {numeric(
+                  "ratedPowerW",
+                  "Nenn-/Leuchtmittelleistung je Stück (W)",
+                )}
+                {numeric(
+                  "systemPowerW",
+                  "Elektrische Systemleistung je Stück inkl. Verluste (W)",
+                  true,
+                )}
+                {numeric(
+                  "annualHours",
+                  "Betriebsstunden pro Jahr (h)",
+                  false,
+                  8784,
+                )}
+                {numeric("operatingDays", "Betriebstage pro Jahr", false, 366)}
+                {numeric("loadFactor", "Lastfaktor (0 bis 1)", false, 1)}
+              </>
+            )}
+            <div className="full annual-input">
+              <h3>Theoretischer Jahresbedarf / Jahresertrag</h3>
+              <p className="subtle">
+                Optionaler Gesamtansatz für diesen Eintrag. Ohne Jahreswert wird
+                bei Hardware die elektrische Energie aus Leistung und
+                Betriebsstunden geschätzt. Ein Gesamtansatz ersetzt gleichartige
+                Unterwerte.
+              </p>
+            </div>
+            {numeric(
+              "annualEnergyValue",
+              "Vorgegebene Jahresmenge (optional)",
+              true,
+            )}
+            {form.kind !== "ConsumerAsset" && (
+              <Field label="Energierolle des Jahresansatzes">
                 <select
                   value={form.assetRole}
                   onChange={(e) =>
@@ -209,132 +267,88 @@ export function NodeForm({
                 >
                   <option value="Consumption">Verbraucher</option>
                   <option value="Generation">Erzeuger</option>
-                  <option value="Both">Verbraucher und Erzeuger</option>
+                  <option value="Both">
+                    Verbraucher und Erzeuger (ungeklärt)
+                  </option>
                 </select>
               </Field>
-              {text("energySources", "Energieträger / Energieformen")}
-              {text("manufacturer", "Hersteller")}
-              {text("model", "Modell")}
-              {numeric("year", "Baujahr", true, 2200)}
-              {numeric("quantity", "Anzahl", false, 1000000)}
-              {numeric(
-                "ratedPowerW",
-                "Nenn-/Leuchtmittelleistung je Stück (W)",
-              )}
-              {numeric(
-                "systemPowerW",
-                "Elektrische Systemleistung je Stück inkl. Verluste (W)",
-                true,
-              )}
-              {numeric(
-                "annualHours",
-                "Betriebsstunden pro Jahr (h)",
-                false,
-                8784,
-              )}
-              {numeric("operatingDays", "Betriebstage pro Jahr", false, 366)}
-              {numeric("loadFactor", "Lastfaktor (0 bis 1)", false, 1)}
-            </>
-          )}
-          <div className="full annual-input">
-            <h3>Theoretischer Jahresbedarf / Jahresertrag</h3>
-            <p className="subtle">
-              Optionaler Gesamtansatz für diesen Eintrag. Ohne Jahreswert wird
-              bei Hardware die elektrische Energie aus Leistung und
-              Betriebsstunden geschätzt. Ein Gesamtansatz ersetzt gleichartige
-              Unterwerte.
-            </p>
-          </div>
-          {numeric(
-            "annualEnergyValue",
-            "Vorgegebene Jahresmenge (optional)",
-            true,
-          )}
-          {form.kind !== "ConsumerAsset" && (
-            <Field label="Energierolle des Jahresansatzes">
+            )}
+            <Field label="Energieträger der Jahresmenge">
               <select
-                value={form.assetRole}
+                value={form.annualEnergyMedium}
                 onChange={(e) =>
-                  setForm({ ...form, assetRole: e.target.value })
+                  setForm({
+                    ...form,
+                    annualEnergyMedium: e.target.value,
+                    annualEnergyUnit: e.target.value === "Water" ? "m³" : "kWh",
+                  })
                 }
               >
-                <option value="Consumption">Verbraucher</option>
-                <option value="Generation">Erzeuger</option>
-                <option value="Both">
-                  Verbraucher und Erzeuger (ungeklärt)
-                </option>
+                {Object.entries({ ...media, Other: "Sonstige" }).map(
+                  ([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ),
+                )}
               </select>
             </Field>
-          )}
-          <Field label="Energieträger der Jahresmenge">
-            <select
-              value={form.annualEnergyMedium}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  annualEnergyMedium: e.target.value,
-                  annualEnergyUnit: e.target.value === "Water" ? "m³" : "kWh",
-                })
-              }
-            >
-              {Object.entries({ ...media, Other: "Sonstige" }).map(
-                ([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ),
-              )}
-            </select>
-          </Field>
-          <Field label="Einheit der Jahresmenge">
-            <select
-              value={form.annualEnergyUnit}
-              onChange={(e) =>
-                setForm({ ...form, annualEnergyUnit: e.target.value })
-              }
-            >
-              {(form.annualEnergyMedium === "Other"
-                ? ["kWh", "MWh", "m³", "L"]
-                : units[form.annualEnergyMedium]
-              ).map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </select>
-          </Field>
-          <label className="field full">
-            <span>Technische Bemerkungen</span>
-            <textarea
-              maxLength={4000}
-              rows={3}
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            />
-          </label>
-          <label className="field full">
-            <span>
-              Individuelle Zusatzfelder (JSON, z. B. {`{"Geschoss":"EG"}`})
-            </span>
-            <textarea
-              rows={3}
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-            />
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={form.isActive}
-              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-            />
-            Eintrag aktiv
-          </label>
-        </div>
+            <Field label="Einheit der Jahresmenge">
+              <select
+                value={form.annualEnergyUnit}
+                onChange={(e) =>
+                  setForm({ ...form, annualEnergyUnit: e.target.value })
+                }
+              >
+                {(form.annualEnergyMedium === "Other"
+                  ? ["kWh", "MWh", "m³", "L"]
+                  : units[form.annualEnergyMedium]
+                ).map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+              </select>
+            </Field>
+            <label className="field full">
+              <span>Technische Bemerkungen</span>
+              <textarea
+                maxLength={4000}
+                rows={3}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              />
+            </label>
+            <label className="field full">
+              <span>
+                Individuelle Zusatzfelder (JSON, z. B. {`{"Geschoss":"EG"}`})
+              </span>
+              <textarea
+                rows={3}
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+              />
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(e) =>
+                  setForm({ ...form, isActive: e.target.checked })
+                }
+              />
+              Eintrag aktiv
+            </label>
+          </div>
+        )}
         <div className="dialog-actions">
           <button type="button" onClick={onClose}>
             Abbrechen
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Speichern …" : "Katastereintrag speichern"}
+            {busy
+              ? "Speichern …"
+              : form.kind === "Folder"
+                ? "Ordner speichern"
+                : "Katastereintrag speichern"}
           </button>
         </div>
       </form>
@@ -344,6 +358,7 @@ export function NodeForm({
 export function PointForm({
   customerId,
   view,
+  parentMeter,
   nodeId,
   tree,
   onClose,
@@ -351,6 +366,7 @@ export function PointForm({
 }: {
   customerId: string;
   view?: PointView;
+  parentMeter?: PointView;
   nodeId?: string;
   tree: Tree;
   onClose: () => void;
@@ -360,14 +376,15 @@ export function PointForm({
     number: view?.point.number || "AUTO",
     name: view?.point.name || "",
     nodeId: view?.assignment.nodeId || nodeId || tree.nodes[0]?.node.id || "",
-    parentPointId: view?.assignment.parentPointId || null,
+    parentPointId:
+      view?.assignment.parentPointId || parentMeter?.point.id || null,
     at: localInput(),
-    medium: view?.point.medium || "Electricity",
-    unit: view?.point.unit || "kWh",
-    quantity: view?.point.quantity || "Energie",
+    medium: view?.point.medium || parentMeter?.point.medium || "Electricity",
+    unit: view?.point.unit || parentMeter?.point.unit || "kWh",
+    quantity: view?.point.quantity || parentMeter?.point.quantity || "Energie",
     direction: view?.installation?.bidirectional
       ? "Both"
-      : view?.point.direction || "Import",
+      : view?.point.direction || parentMeter?.point.direction || "Import",
     readingIntervalDays: view?.point.readingIntervalDays || 30,
     maxDailyConsumption: view?.point.maxDailyConsumption ?? null,
     supplier: view?.point.supplier || "",

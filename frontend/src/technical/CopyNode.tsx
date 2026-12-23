@@ -27,7 +27,9 @@ export function CopyNode({
       !excluded.has(n.node.id) &&
       (source.kind === "Building"
         ? n.node.kind === "Site"
-        : !["Site", "ConsumerAsset"].includes(n.node.kind)),
+        : source.kind === "Folder"
+          ? n.node.kind !== "ConsumerAsset"
+          : !["Site", "ConsumerAsset"].includes(n.node.kind)),
   );
   const [parentId, setParent] = useState(
     targets.some((n) => n.node.id === source.parentId)

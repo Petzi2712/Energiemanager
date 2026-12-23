@@ -1,0 +1,256 @@
+.technical-layout .structure-panel {
+  padding: 14px;
+}
+.structure-tree .technology-icon,
+.structure-tree .node-symbol {
+  flex: none;
+  color: #c36716;
+}
+.structure-tree .technology-icon[data-technology="Wasser"],
+.structure-tree .technology-icon[data-technology="Kälte"] {
+  color: #317390;
+}
+.structure-tree .technology-icon[data-technology="Photovoltaik"] {
+  color: #d47a00;
+}
+.technical-layout .structure-tree li {
+  margin: 2px 0;
+}
+.technical-layout .structure-tree button {
+  padding: 5px 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.technical-layout .structure-tree .branch-toggle {
+  flex: 0 0 18px;
+  min-width: 18px;
+  text-align: center;
+  padding: 4px 0;
+}
+.technical-layout .structure-tree small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+}
+.technical-layout .structure-tree ul {
+  margin-left: 5px;
+  padding-left: 9px;
+}
+.technical-layout .drag-help {
+  font-size: 11px;
+  line-height: 1.45;
+}
+.technical-detail .panel.meter-info,
+.technical-detail .panel.consumption-panel {
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.meter-info .section-heading {
+  margin-bottom: 10px;
+}
+.meter-info .meter-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.meter-info .meter-summary dd {
+  font-size: 13px;
+}
+.meter-info .toolbar-actions,
+.meter-presets,
+.plot-heading .toolbar-actions {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.meter-info .toolbar-actions button,
+.meter-presets button,
+.plot-heading .toolbar-actions button,
+.plot-heading select {
+  padding: 7px 10px;
+  font-size: 12px;
+  width: auto;
+}
+.meter-return,
+.meter-presets {
+  margin-bottom: 14px;
+}
+.meter-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.meter-kpis div {
+  padding: 10px 12px;
+  border-left: 3px solid #e6771b;
+  background: var(--background);
+}
+.meter-kpis dt,
+.meter-card small,
+.meter-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+.meter-kpis dd {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.plot-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.plot-heading h2,
+.plot-heading h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.plot-heading h2 {
+  font-size: 18px;
+}
+.plot-heading h3 {
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+.plot-heading small {
+  display: block;
+  font-size: 11px;
+}
+.consumption-panel .consumption-config {
+  margin-bottom: 12px;
+}
+.meter-plots {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr));
+}
+.meter-board .meter-plots {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(305px, 45%)), 1fr)
+  );
+}
+.meter-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  box-shadow: 0 2px 5px #1c252c08;
+}
+.meter-card .plot-heading {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.meter-card .plot-heading button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+.meter-card .plot-heading button:hover {
+  color: #cf6309;
+  border-color: currentColor;
+}
+.consumption-panel .meter-card .chart-responsive {
+  border: 0;
+}
+.meter-card svg.meter-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+  font-family: Arial, sans-serif;
+}
+.meter-card .chart-responsive text {
+  font-size: 18px;
+  fill: #35414b;
+}
+.meter-status {
+  margin: 14px 0;
+}
+.meter-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.meter-analysis .meter-card {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.meter-analysis .plot-heading h3 {
+  font-size: 16px;
+}
+.consumption-panel .chart-values {
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  margin: 0;
+}
+.consumption-panel .chart-values summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
+.consumption-panel .chart-values .table-scroll {
+  max-height: 420px;
+}
+@media (max-width: 760px) {
+  .meter-analysis,
+  .technical-detail .panel.consumption-panel {
+    padding: 12px;
+  }
+  .meter-card {
+    padding: 9px;
+  }
+  .meter-info .toolbar-actions button {
+    font-size: 11px;
+  }
+}
+.technical-layout.tree-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.technical-layout .structure-panel[hidden] {
+  display: none;
+}
+.structure-panel .drag-help summary {
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+.meter-info {
+  scroll-margin-top: 100px;
+}
+.content:has(.technical-layout, .meter-analysis) {
+  padding-top: 18px;
+}
+.content:has(.technical-layout, .meter-analysis) .page-heading {
+  margin-bottom: 15px;
+}
+.content:has(.technical-layout) .technical-toolbar {
+  margin-bottom: 12px;
+  align-items: center;
+}
+.technical-toolbar p.subtle {
+  margin-bottom: 0;
+}
+.technical-detail {
+  scroll-margin-top: 95px;
+}
+@media (min-width: 1100px) {
+  .meter-board .consumption-config summary small {
+    display: inline;
+    margin-left: 12px;
+  }
+}
+
+.plot-title h2 { display:inline; }

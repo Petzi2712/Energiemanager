@@ -218,6 +218,16 @@ for (const width of [1440, 390])
     await table.getByRole("button",{name:"Details"}).last().click();
     await expect(archive.getByRole("button",{name:"Version freigeben"})).toHaveCount(0);
     await page.screenshot({path:`../artifacts/v08/archiv-${width}.png`,fullPage:true});
+    await table.getByRole("button",{name:"Details"}).first().click();
+    await table.getByRole("button",{name:"Version löschen"}).click();
+    await expect(modal).toContainText("v2 (Freigegeben)");
+    await modal.getByLabel("Löschgrund",{exact:true}).fill("Abgeschlossener Browsertest");
+    await modal.getByRole("button",{name:"Löschen bestätigen"}).click();
+    await expect(archive.locator(".archive-count")).toHaveText("1 Version");
+    await table.getByRole("button",{name:"Details"}).click();
+    await expect(archive.getByRole("button",{name:"Version freigeben"})).toHaveCount(0);
+    await archive.getByRole("button",{name:"Neue Berichtsversion erstellen"}).click();
+    await expect(archive.getByRole("heading",{name:"Energieanalyse Januar · v3"})).toBeVisible();
     // Erinnerungen dürfen erst nach Freigabe des neuen Kunden versendet werden.
     const path = "/api/intakes/" + customer.id;
     const token = (await (await page.request.get("/api/auth/csrf")).json())

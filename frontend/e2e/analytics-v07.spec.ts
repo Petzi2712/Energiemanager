@@ -136,7 +136,7 @@ for (const width of [1440, 390])
       .screenshot({ path: `../artifacts/jahreskacheln-${width}.png` });
     await page
       .locator(".structure-tree")
-      .getByRole("button", { name: /Privater Hauptzähler/ })
+      .getByRole("button", { name: /^Privater Hauptzähler/ })
       .click();
     expect(
       await page

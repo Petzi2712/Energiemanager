@@ -173,6 +173,26 @@ class WorkspaceIntegration(unittest.TestCase):
             r = self.series(p, start, end)
             self.assertEqual(len(r['buckets']), 2); self.assertEqual([b['consumption'] for b in r['buckets']], hours)
 
+            hourly = self.series(p, start, end, 'Hour')
+            self.assertEqual(len(hourly['buckets']), sum(hours))
+            for bucket in hourly['buckets']:
+                self.assertAlmostEqual(bucket['consumption'], 1)
+
+    def test_series_export_requires_unchanged_data_and_meter_access(self):
+        p = self.meter()
+        self.reading(p, 100)
+        before = self.series(p)
+        self.reading(p, 40, at=START + dt.timedelta(days=5))
+        after = self.series(p)
+        self.assertNotEqual(before['dataId'],after['dataId'])
+        request = {key:before[key] for key in ['from','to','register','bucket','dataId']}
+        request.update(format='xlsx',chart='line',image='')
+        path = '/api/meters/' + p['id'] + '/series'
+        self.assertEqual(self.reader.req(path+'/export','POST',request)[0],404)
+        self.assertEqual(self.admin.req(path+'/export','POST',request)[0],409)
+        self.assertEqual(self.admin.req(path+'/export','POST',dict(request,dataId=after['dataId']))[0],400)
+        self.assertEqual(self.admin.req(path+'?register=feed')[0],400)
+
     def test_13_assignment_history_changes_balance_only_from_move(self):
         parent = self.meter(); child = self.meter(); at = START + dt.timedelta(days=5)
         self.reading(child, 50, at=at - dt.timedelta(seconds=1))

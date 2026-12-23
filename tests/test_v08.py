@@ -105,6 +105,22 @@ class ProfessionalV08(unittest.TestCase):
         self.req('/api/users/'+u['id']+'/site-access','PUT',{'customerId':self.cid,'restricted':True,'siteIds':[]})
         self.assertEqual(reader.req(path+r['id']+'/snapshot')[0],404);self.assertEqual(reader.req(path)[1],[])
         self.assertEqual(self.req('/api/reports/'+self.cid+'/'+d['id'],'DELETE',{'version':1,'reason':'Vorlage nicht mehr benötigt'})[0],200);self.assertEqual(self.req(path+r['id']+'/snapshot')[0],200)
+    def test_report_deletion_erases_files_and_preserves_sequence(self):
+        self.measured()
+        definition = self.definition()
+        _, report = self.generate(definition)
+        path = '/api/reports/' + self.cid + '/generated/' + report['id']
+        _, reader = self.user([self.t.site['id']])
+        body = {'version': 1, 'reason': 'Archivversion im Test entfernen'}
+        self.assertEqual(reader.req(path,'DELETE',body)[0],403)
+        self.assertEqual(self.req(path,'DELETE',dict(body,version=2))[0],409)
+        self.assertEqual(self.req(path,'DELETE',dict(body,reason=''))[0],400)
+        self.assertEqual(self.req(path,'DELETE',body)[0],204)
+        self.assertEqual(self.req(path,'DELETE',body)[0],404)
+        for ext in ['pdf','xlsx','snapshot']:
+            self.assertEqual(self.req(path+'/'+ext)[0],404)
+        self.assertEqual(self.generate(definition)[1]['sequence'],2)
+
     def test_08_format_selection_and_no_formula_execution(self):
         self.measured();d=self.definition(name='=HYPERLINK("https://example.invalid")',pdf=False,includeReadings=False,includeTheory=False);code,r=self.generate(d);self.assertEqual(code,201,r);self.assertFalse(r['pdf']);self.assertTrue(r['excel']);self.assertEqual(self.req('/api/reports/'+self.cid+'/generated/'+r['id']+'/pdf')[0],404)
         with zipfile.ZipFile(io.BytesIO(self.raw(r['id'],'xlsx'))) as z:
