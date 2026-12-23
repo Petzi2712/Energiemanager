@@ -109,7 +109,7 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
     }
     return await next(context);
 });
-api.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", phase = 10, version = "1.3.0" }) : Results.StatusCode(503));
+api.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", phase = 10, version = "1.4.0" }) : Results.StatusCode(503));
 api.MapGet("/auth/csrf", (HttpContext c, IAntiforgery a) => Results.Ok(new { token = a.GetAndStoreTokens(c).RequestToken }));
 api.MapGet("/operations", async (AppDbContext db, HttpContext c, IPrivateFileStore store) =>
 {
@@ -141,18 +141,7 @@ MeterAnalytics.Map(api);
 AnalysisPrompt.Map(api);
 TheoreticalBalance.Map(api);
 MeterExcelEndpoints.Map(api);
-api.MapGet("/audit", async (AppDbContext db, HttpContext c, Guid? customerId, int? limit) =>
-{
-    if (!c.IsAdmin()) return Results.Forbid();
-    var ids = await Security.AccessibleCustomers(db, c).Select(x => x.Id).ToListAsync();
-    if (customerId.HasValue && !ids.Contains(customerId.Value)) return Results.NotFound();
-    var q = db.Audit.Where(x => x.CustomerId == null || ids.Contains(x.CustomerId.Value));
-    if (customerId.HasValue) q = q.Where(x => x.CustomerId == customerId);
-    var rows = await q.OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(Math.Clamp(limit ?? 100, 1, 200)).ToListAsync();
-    Security.Audit(db, c, "Audit.Gelesen", customerId?.ToString() ?? "Übersicht", customerId);
-    await db.SaveChangesAsync();
-    return Results.Ok(rows);
-}).RequireAuthorization();
+AuditEndpoints.Map(api);
 DashboardEndpoints.Map(api, app.Configuration);
 await app.RunAsync();
 return 0;

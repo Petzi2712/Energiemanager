@@ -24,6 +24,15 @@ type Vehicle = {
   notes: string;
   version: number;
 };
+const columns = {
+  name: "Fahrzeug",
+  plate: "Kennzeichen",
+  technology: "Technik",
+  site: "Standort",
+  initialMileage: "Attribute",
+};
+type SortKey = keyof typeof columns;
+const byText = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
 const empty: Vehicle = {
   id: "",
   number: "",
@@ -68,6 +77,37 @@ export function Fleet({
     tree.data?.nodes.filter((x) => x.node.kind === "Site" && x.node.isActive) ||
     [];
   const admin = session.role === "SystemAdmin";
+  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({
+    key: "name",
+    asc: true,
+  });
+  const locations = new Map(sites.map((s) => [s.node.id, s.node.name]));
+  const values = (v: Vehicle) => ({
+    name: v.name,
+    plate: v.plate,
+    technology: [v.manufacturer, v.model, v.vehicleType, v.driveType, v.fuel]
+      .join(" ")
+      .trim(),
+    site: locations.get(v.siteId) || "",
+    initialMileage: v.initialMileage,
+  });
+  const vehicles = (q.data ?? [])
+    .filter((v) =>
+      [v.number, ...Object.values(values(v))]
+        .join(" ")
+        .toLocaleLowerCase("de")
+        .includes(search.trim().toLocaleLowerCase("de")),
+    )
+    .sort((a, b) => {
+      const x = values(a)[sort.key],
+        y = values(b)[sort.key];
+      if ((x === "") !== (y === "")) return x === "" ? 1 : -1;
+      const diff =
+        typeof x === "number" && typeof y === "number"
+          ? x - y
+          : byText.compare(String(x), String(y));
+      return (sort.asc ? diff : -diff) || byText.compare(a.number, b.number);
+    });
   return (
     <>
       <ErrorBox error={q.error || tree.error} />
@@ -102,84 +142,101 @@ export function Fleet({
             placeholder="Kennzeichen, Bezeichnung oder Fahrzeug-ID …"
           />
         </Field>
-        <div className="table-scroll">
+        <div className="table-scroll fleet-list">
           <table>
             <thead>
               <tr>
-                <th>Fahrzeug</th>
-                <th>Technik</th>
-                <th>Standort</th>
-                <th>Attribute</th>
+                {(Object.keys(columns) as SortKey[]).map((key) => (
+                  <th
+                    key={key}
+                    scope="col"
+                    aria-sort={
+                      sort.key === key
+                        ? sort.asc
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                    }
+                  >
+                    <button
+                      className="fleet-sort"
+                      title={
+                        key === "initialMileage"
+                          ? "Nach Kilometerstand bei Aufnahme sortieren"
+                          : "Nach " + columns[key] + " sortieren"
+                      }
+                      onClick={() =>
+                        setSort({ key, asc: sort.key !== key || !sort.asc })
+                      }
+                    >
+                      {columns[key]}
+                      <span aria-hidden="true">
+                        {sort.key === key ? (sort.asc ? "↑" : "↓") : "↕"}
+                      </span>
+                    </button>
+                    {key === "initialMileage" && <small>km bei Aufnahme</small>}
+                  </th>
+                ))}
                 <th>Aktionen</th>
               </tr>
             </thead>
             <tbody>
-              {q.data
-                ?.filter((v) =>
-                  `${v.number} ${v.plate} ${v.name}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-                )
-                .map((v) => (
-                  <tr key={v.id}>
-                    <td>
-                      <strong>{v.name}</strong>
-                      <small>
-                        {v.number} · {v.plate || "Ohne Kennzeichen"}
-                      </small>
-                    </td>
-                    <td>
-                      {v.manufacturer} {v.model}
-                      <small>
-                        {v.vehicleType} · {v.driveType} · {v.fuel}
-                      </small>
-                    </td>
-                    <td>
-                      {sites.find((x) => x.node.id === v.siteId)?.node.name ||
-                        "Standort"}
-                    </td>
-                    <td>
-                      <details>
-                        <summary>Attribute anzeigen</summary>
-                        <dl>
-                          <dt>Kilometerstand bei Aufnahme</dt>
-                          <dd>{num(v.initialMileage)} km</dd>
-                          <dt>Leistung</dt>
-                          <dd>{num(v.ratedPowerKw)} kW</dd>
-                          <dt>Batteriekapazität</dt>
-                          <dd>{num(v.batteryKwh)} kWh</dd>
-                          <dt>Erstzulassung</dt>
-                          <dd>{v.firstRegistration || "–"}</dd>
-                          <dt>Fahrgestellnummer</dt>
-                          <dd>{v.vin || "–"}</dd>
-                          <dt>Bemerkungen</dt>
-                          <dd>{v.notes || "–"}</dd>
-                        </dl>
-                      </details>
-                    </td>
-                    <td>
-                      {admin && (
-                        <div className="toolbar-actions">
-                          <button onClick={() => setEdit(v)}>Bearbeiten</button>
-                          <button
-                            className="danger"
-                            onClick={() => setRemove(v)}
-                          >
-                            Fahrzeug löschen
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+              {vehicles.map((v) => (
+                <tr key={v.id}>
+                  <td>
+                    <strong>{v.name}</strong>
+                    <small>{v.number}</small>
+                  </td>
+                  <td>{v.plate || "Ohne Kennzeichen"}</td>
+                  <td>
+                    {v.manufacturer} {v.model}
+                    <small>
+                      {v.vehicleType} · {v.driveType} · {v.fuel}
+                    </small>
+                  </td>
+                  <td>{locations.get(v.siteId) || "–"}</td>
+                  <td>
+                    <strong>{num(v.initialMileage)} km</strong>
+                    <details>
+                      <summary>Attribute anzeigen</summary>
+                      <dl>
+                        <dt>Leistung</dt>
+                        <dd>{num(v.ratedPowerKw)} kW</dd>
+                        <dt>Batteriekapazität</dt>
+                        <dd>{num(v.batteryKwh)} kWh</dd>
+                        <dt>Erstzulassung</dt>
+                        <dd>{v.firstRegistration || "–"}</dd>
+                        <dt>Fahrgestellnummer</dt>
+                        <dd>{v.vin || "–"}</dd>
+                        <dt>Bemerkungen</dt>
+                        <dd>{v.notes || "–"}</dd>
+                      </dl>
+                    </details>
+                  </td>
+                  <td>
+                    {admin && (
+                      <div className="toolbar-actions">
+                        <button onClick={() => setEdit(v)}>Bearbeiten</button>
+                        <button className="danger" onClick={() => setRemove(v)}>
+                          Fahrzeug löschen
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
         {q.isLoading ? (
           <p role="status">Fahrzeuge werden geladen …</p>
         ) : (
-          !q.data?.length && (
-            <p className="empty">Noch keine Fahrzeuge hinterlegt.</p>
+          !vehicles.length && (
+            <p className="empty">
+              {search
+                ? "Keine passenden Fahrzeuge."
+                : "Noch keine Fahrzeuge hinterlegt."}
+            </p>
           )
         )}
       </section>

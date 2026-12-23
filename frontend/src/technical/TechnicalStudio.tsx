@@ -26,12 +26,14 @@ export function TechnicalStudio({
   tenant,
   mode,
   initial,
+  initialPoint,
   onAnalyse,
 }: {
   session: Session;
   tenant: string;
   mode: string;
   initial?: MeterFocus;
+  initialPoint?: string;
   onAnalyse: (focus: MeterFocus) => void;
 }) {
   const admin = session.role === "SystemAdmin";
@@ -39,7 +41,13 @@ export function TechnicalStudio({
   const [selected, setSelected] = useState<{
     type: "node" | "point" | "overview";
     id: string;
-  } | null>(initial ? { type: "point", id: initial.view.point.id } : null);
+  } | null>(
+    initial
+      ? { type: "point", id: initial.view.point.id }
+      : initialPoint
+        ? { type: "point", id: initialPoint }
+        : null,
+  );
   const [treeOpen, setTreeOpen] = useState(true);
   const [search, setSearch] = useState("");
   const [copying, setCopying] = useState<NodeView["node"] | null>(null);
@@ -166,8 +174,10 @@ export function TechnicalStudio({
             <TechnologyIcon
               view={p}
               asset={
-                tree.nodes.find(x => x.node.measuringPointId === p.point.id)?.node.assetType ||
-                tree.nodes.find(x => x.node.id === p.assignment.nodeId)?.node.assetType
+                tree.nodes.find((x) => x.node.measuringPointId === p.point.id)
+                  ?.node.assetType ||
+                tree.nodes.find((x) => x.node.id === p.assignment.nodeId)?.node
+                  .assetType
               }
             />
             <span>

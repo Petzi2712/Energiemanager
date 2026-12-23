@@ -58,6 +58,45 @@ class WorkspaceIntegration(unittest.TestCase):
         except urllib.error.HTTPError as e: response = e
         with response: return response.status, json.load(response)
 
+    def test_dashboard_issue_drilldown(self):
+        meter = self.meter(readingIntervalDays=1, maxDailyConsumption=1)
+        for day in (1, 2):
+            self.reading(meter, day*100, at=START+dt.timedelta(days=day),
+                         confirmWarning=True, reason='Hohe Last geprüft')
+        url = '/api/dashboard?customerId=' + self.a['id']
+        summary = self.admin.req(url)[1]
+        late = self.admin.req(url+'&list=overdue')[1]
+        flagged = self.admin.req(url+'&list=suspicious')[1]
+        self.assertEqual(len(late), summary['overdueReadings'])
+        self.assertEqual(sum(r['affected'] for r in flagged), summary['suspiciousReadings'])
+        self.assertIn(meter['id'], {r['id'] for r in late})
+        self.assertEqual([r['affected'] for r in flagged if r['id']==meter['id']], [2])
+        for rows in (late, flagged):
+            self.assertTrue(all(r['customerId']==self.a['id'] for r in rows))
+            self.assertEqual(next(r['site'] for r in rows if r['id']==meter['id']), self.site['name'])
+        self.assertEqual(self.admin.req(url+'&list=unknown')[0],400)
+        self.assertEqual(self.reader.req(url+'&list=overdue')[0],404)
+        self.assertEqual(self.reader.req(url+'&list=suspicious')[0],404)
+
+    def test_filter_audit_snapshot_and_update_permissions(self):
+        url = '/api/audit?customerId='+self.a['id']
+        for _ in range(2):
+            self.assertEqual(self.admin.req(url)[0],200)
+        page = url+'&action=Audit.Gelesen&search=aUDIT&limit=1'
+        first = self.admin.req(page+'&page=1')[1]
+        second = self.admin.req(page+'&page=2&snapshot='+str(first['snapshot']))[1]
+        self.assertEqual(first['total'],second['total'])
+        self.assertNotEqual(first['rows'][0]['id'],second['rows'][0]['id'])
+        self.assertEqual(self.admin.req(page+'&page=1&hideReads=true')[1]['total'],0)
+        self.assertEqual(self.admin.req(page+'&page=1&result=unbekannt')[1]['total'],0)
+        self.assertEqual(self.admin.req(page+'&page=1&until=1990-01-01T00:00:00Z')[1]['total'],0)
+        self.assertEqual(self.admin.req(page+'&page=0')[0],400)
+        self.assertEqual(self.reader.req(page+'&page=1')[0],403)
+        job = dict(action='background',version='1.4.0',ticket='stale')
+        self.assertEqual(self.reader.req('/api/updates/')[0],403)
+        self.assertEqual(self.reader.req('/api/updates/','POST',job)[0],403)
+        self.assertEqual(self.admin.req('/api/updates/','POST',job)[0],409)
+
     def test_01_branding_public_admin_validation_and_conflict(self):
         code, before = Client().req('/api/branding'); self.assertEqual(code, 200)
         self.assertEqual(self.reader.req('/api/branding', 'PUT', dict(motto='Fremde Änderung', version=before['version']))[0], 403)

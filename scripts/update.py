@@ -284,6 +284,9 @@ def exchange(state, offer):
 def authorize(job, offer, current):
     if not isinstance(job, dict) or job.get("ticket") != offer["ticket"] or offer["busy"]:
         return None
+    if (job.get("action") == "background" and job.get("version") == current
+            and offer.get("canEnable") and offer.get("mode") == "manual"):
+        return "background"
     if job.get("action") == "check" and job.get("version") == current:
         return "check"
     if job.get("action") == "update" and offer["latest"] and job.get("version") == offer["latest"]:
@@ -313,6 +316,19 @@ def building(state, offer):
         worker.join()
 
 
+def enable_background(state):
+    # Only use the installation and interpreter already running this helper.
+    # No command, path or executable is supplied by the browser.
+    check(sys.platform == "win32", "Autostart nur unter Windows verfügbar.")
+    if __package__:
+        from .windows_setup import install
+    else:
+        from windows_setup import install
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    check(pythonw.is_file(), "Python für Windows mit pythonw.exe installieren.")
+    install(state, pythonw, supervisor=sys.modules[__name__])
+
+
 def watch(state, background=False):
     next_check = 0
     release = None
@@ -334,9 +350,22 @@ def watch(state, background=False):
         offer = dict(ticket=ticket, latest=release[0] if release else None,
                      commit=release[1] if release else None, busy=False,
                      previous=(state.get("previous") or {}).get("version"), message=message,
-                     mode="background" if background else "manual", checkedAt=checked, failed=failed)
+                     mode="background" if background else "manual", checkedAt=checked, failed=failed,
+                     canEnable=not background and sys.platform == "win32" and (ROOT/"scripts"/"windows_setup.py").is_file())
         job = exchange(state, offer)
         action = authorize(job, offer, state["active"]["version"])
+        if action == "background":
+            ticket = secrets.token_hex(24)
+            try:
+                exchange(state, dict(offer, busy=True, ticket=ticket, message="Windows-Autostart wird eingerichtet."))
+                enable_background(state)
+                # Release host.lock so the detached process takes over.
+                return
+            except Exception as exc:
+                logging.error("Autostart fehlgeschlagen (%s)", type(exc).__name__)
+                failed = True
+                message = "Autostart konnte nicht aktiviert werden. Bitte die Windows-Einrichtung verwenden."
+                continue
         if action == "check":
             ticket = secrets.token_hex(24)
             exchange(state, dict(offer, busy=True, ticket=ticket, message="GitHub wird geprüft …", failed=False))

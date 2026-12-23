@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from scripts import windows_setup as setup, update as host
+from scripts import windows_setup as setup, update as host, package_windows
 
 
 class BackgroundTests(unittest.TestCase):
@@ -28,6 +28,39 @@ class BackgroundTests(unittest.TestCase):
             yield lambda: self.command, lambda value: setattr(self, "command", value)
         stack.enter_context(patch.object(setup,"registration",registration))
         self.launch=stack.enter_context(patch.object(setup.subprocess,"Popen"))
+
+    def test_download_matches_sources_and_enrolls(self):
+        self.assertEqual(package_windows.TARGET.read_bytes(),package_windows.build())
+        with patch.object(setup, "PACKAGE", package_windows.TARGET):
+            setup.select_installation(self.root)
+            setup.install(self.state, Path("Python 3/pythonw.exe"))
+        self.assertEqual((host.DATA/"background.py").read_text(),Path(host.__file__).read_text())
+        self.launch.assert_called_once()
+
+    def test_browser_activation_only_for_live_manual_windows_offer(self):
+        (self.root/"scripts").mkdir()
+        (self.root/"scripts/windows_setup.py").touch()
+        (self.root/"pythonw.exe").touch()
+        seen=[]
+        def exchange(state, offer):
+            seen.append(offer)
+            if len(seen) == 1:
+                return dict(ticket=offer["ticket"],version="1.2.1",action="background")
+            if len(seen) > 2:
+                raise StopIteration
+        with patch.object(host,"exchange",exchange), patch.object(host,"switch") as switch, \
+             patch.object(sys,"platform","win32"),patch.object(sys,"executable",str(self.root/"python.exe")), \
+             patch.object(host,"github",return_value=("1.2.2","b"*40)):
+            host.watch(self.state)
+            switch.assert_not_called()
+        self.assertTrue(seen[0]["canEnable"])
+        self.assertTrue(seen[1]["busy"])
+        self.assertNotEqual(seen[0]["ticket"],seen[1]["ticket"])
+        self.launch.assert_called_once()
+        job=dict(ticket=seen[0]["ticket"],version="1.2.1",action="background")
+        for changed in [dict(canEnable=False),dict(mode="background"),dict(ticket="old"),dict(busy=True)]:
+            self.assertIsNone(host.authorize(job,{**seen[0],**changed},"1.2.1"))
+        self.assertIsNone(host.authorize(job,seen[0],"1.2.2"))
 
     def test_enable_resume_and_disable(self):
         self.state["previous"]=host.slot_for("sdq-old","1.2.0",True)

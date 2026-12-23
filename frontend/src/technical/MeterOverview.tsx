@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, date } from "../api";
 import { Badge, ErrorBox } from "../ui";
-import { media, num, type PointView } from "./types";
+import { media, meterNum as num, type PointView } from "./types";
 type Actual = {
   value: number | null;
   coverage: number;
@@ -43,13 +43,6 @@ type Data = {
     year: Actual;
   }[];
 };
-const energyNum = (value: number | null | undefined) =>
-  value != null && value !== 0 && Math.abs(value) < 0.000001
-    ? new Intl.NumberFormat("de-DE", {
-        notation: "scientific",
-        maximumFractionDigits: 5,
-      }).format(value)
-    : num(value);
 export function MeterOverview({
   points,
   customerId,
@@ -99,7 +92,7 @@ export function MeterOverview({
               {t.direction === "Export" ? "Liefermenge" : "Bezug"}
             </h3>
             <strong>
-              {energyNum(t.value)} {t.unit}
+              {num(t.value)} {t.unit}
             </strong>
             <Badge active={t.status === "Gemessen"}>{t.status}</Badge>
             <small>
@@ -168,7 +161,7 @@ export function MeterOverview({
                       : "Erfasster Jahresverbrauch"}
                   </dt>
                   <dd>
-                    {energyNum(p.year.value)} {p.unit}
+                    {num(p.year.value)} {p.unit}
                   </dd>
                   <small>
                     {p.year.status}

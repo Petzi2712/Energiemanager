@@ -186,6 +186,19 @@ export function localInput(date = new Date()) {
     .toISOString()
     .slice(0, 19);
 }
+const displayNumber = new Intl.NumberFormat("de-DE", {
+  maximumFractionDigits: 2,
+});
+const smallNumber = new Intl.NumberFormat("de-DE", {
+  notation: "scientific",
+  maximumFractionDigits: 2,
+});
+export function meterNum(value: number | null | undefined) {
+  if (value == null) return "–";
+  return value !== 0 && Math.abs(value) < 0.01
+    ? smallNumber.format(value)
+    : displayNumber.format(value);
+}
 export const num = (value: number | null | undefined) =>
   value == null
     ? "–"

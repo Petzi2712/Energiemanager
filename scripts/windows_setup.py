@@ -4,11 +4,22 @@ from pathlib import Path
 import subprocess
 import sys
 import webbrowser
-from . import update as host
+import zipfile
+if __package__:
+    from . import update as host
+else:
+    import update as host
 
 PACKAGE = Path(__file__).resolve().parents[1]
 NAME = "sysDATIQ Updates"
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def bundled(path):
+    if PACKAGE.is_file():
+        with zipfile.ZipFile(PACKAGE) as package:
+            return package.read(path)
+    return (PACKAGE/path).read_bytes()
 
 
 def select_installation(folder):
@@ -16,7 +27,7 @@ def select_installation(folder):
     compose = folder/"compose.yaml"
     host.check(compose.is_file() and (folder/".env").is_file(),
                "Den bisherigen sysDATIQ-Ordner mit compose.yaml und .env wählen.")
-    host.check(compose.read_text(encoding="utf-8") == (PACKAGE/"compose.yaml").read_text(encoding="utf-8"),
+    host.check(compose.read_text(encoding="utf-8") == bundled("compose.yaml").decode("utf-8").replace("\r\n", "\n"),
                "Die Docker-Konfiguration weicht vom Standard ab. Installation prüfen.")
     host.ROOT = folder
     host.DATA = folder/".sysdatiq-updates"
@@ -63,28 +74,29 @@ def registration():
         yield read, write
 
 
-def install(state, pythonw):
-    script = host.DATA/"background.py"
+def install(state, pythonw, supervisor=host):
+    script = supervisor.DATA/"background.py"
     args = [str(pythonw), "-I", str(script), "background"]
     command = subprocess.list2cmdline(args)
-    host.check(len(command) <= 260, "Der Pfad für den Windows-Autostart ist zu lang.")
+    supervisor.check(len(command) <= 260, "Der Pfad für den Windows-Autostart ist zu lang.")
     with registration() as (read, write):
         previous = read()
-        host.check(previous in (None,command),
+        supervisor.check(previous in (None,command),
                    "Eine andere Installation ist registriert. Zuerst deren Autostart deaktivieren.")
-        if not host.STATE.exists():
-            host.save(state)
+        if not supervisor.STATE.exists():
+            supervisor.save(state)
         temp = script.with_suffix(".tmp")
-        temp.write_bytes((PACKAGE/"scripts"/"update.py").read_bytes())
+        temp.write_bytes(bundled("scripts/update.py"))
         temp.replace(script)
         # Replacing the launcher never replaces the existing state or Docker volumes.
-        enabled = host.DATA/"background.enabled"
+        enabled = supervisor.DATA/"background.enabled"
         was_enabled = enabled.exists()
         try:
             enabled.touch()
             write(command)
-            subprocess.Popen(args, cwd=host.ROOT, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(args, cwd=supervisor.ROOT, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except OSError:
             if not was_enabled:
                 enabled.unlink(missing_ok=True)

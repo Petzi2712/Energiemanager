@@ -172,10 +172,6 @@
   border-radius: 4px;
   font-family: Arial, sans-serif;
 }
-.meter-card .chart-responsive text {
-  font-size: 18px;
-  fill: #35414b;
-}
 .meter-status {
   margin: 14px 0;
 }

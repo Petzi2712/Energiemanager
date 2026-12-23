@@ -4,12 +4,12 @@ using static Energy.TechnicalAccess;
 
 namespace Energy;
 
-// Only the local helper can control Compose. The API can request one of two
+// Only the local helper can control Compose. The API can request one of the
 // preannounced actions and never supplies an executable, URL, path or project.
 public static class SoftwareUpdates
 {
     public record Offer(string Ticket, string? Latest, string? Previous, string Message, bool Busy, string? Commit,
-        string? Mode = null, long? CheckedAt = null, bool Failed = false);
+        string? Mode = null, long? CheckedAt = null, bool Failed = false, bool CanEnable = false);
     public record Confirmation(string Ticket, string Action, string Version);
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     static readonly string Status = Path.Combine(Path.GetTempPath(), "sysdatiq-update.json");
@@ -20,12 +20,12 @@ public static class SoftwareUpdates
     static string? available;
     static readonly Version Current = typeof(SoftwareUpdates).Assembly.GetName().Version!;
 
-    static async Task<string?> Latest()
+    static async Task<string?> Latest(bool refresh)
     {
         await Gate.WaitAsync();
         try
         {
-            if (retry > DateTimeOffset.UtcNow) return available;
+            if (retry > DateTimeOffset.UtcNow && (!refresh || retry > DateTimeOffset.UtcNow.AddMinutes(5).AddSeconds(-15))) return available;
             retry=DateTimeOffset.UtcNow.AddMinutes(5);
             available=null;
             var xml=await Client.GetStringAsync("https://raw.githubusercontent.com/Petzi2712/Energiemanager/main/backend/Energy.Api.csproj");
@@ -48,10 +48,10 @@ public static class SoftwareUpdates
     public static void Map(RouteGroupBuilder api)
     {
         var group=api.MapGroup("/updates").RequireAuthorization();
-        group.MapGet("/",async (HttpContext c)=>{
+        group.MapGet("/",async (HttpContext c, bool? refresh)=>{
             Admin(c);
             var offer=Read();
-            var latest=offer==null ? await Latest() : offer.Latest;
+            var latest=offer==null ? await Latest(refresh == true) : offer.Latest;
             return Results.Ok(new { current=Current.ToString(3),latest,
                 upgrade=Version.TryParse(latest,out var v) && v>Current, offer });
         });
@@ -61,7 +61,8 @@ public static class SoftwareUpdates
             Require(offer!=null && !offer.Busy && !string.IsNullOrEmpty(offer.Ticket) && offer.Ticket==input.Ticket,
                 "Update-Helfer nicht bereit oder Angebot abgelaufen. Bitte erneut prüfen.",409);
             Require(Version.TryParse(input.Version,out var version) &&
-                (input.Action=="check" && offer!.Mode is ("background" or "manual") && input.Version==Current.ToString(3) ||
+                (input.Action=="background" && offer!.CanEnable && offer.Mode=="manual" && input.Version==Current.ToString(3) ||
+                 input.Action=="check" && offer!.Mode is ("background" or "manual") && input.Version==Current.ToString(3) ||
                  input.Action=="update" && offer!.Latest==input.Version && version>Current ||
                  input.Action=="rollback" && offer!.Previous==input.Version && version<Current),
                 "Die gewählte Version steht nicht mehr bereit.",409);

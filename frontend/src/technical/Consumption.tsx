@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { ErrorBox, Field } from "../ui";
-import { localInput, num, type PointView } from "./types";
+import { localInput, meterNum as num, type PointView } from "./types";
 
 type Bucket = {
   from: string;
